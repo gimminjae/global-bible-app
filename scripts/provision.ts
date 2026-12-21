@@ -1,0 +1,138 @@
+import { readFileSync } from "node:fs";
+import { Client } from "pg";
+import { passwordHash, normalize, connection } from "../src/server/db";
+import { books, currentYear, today } from "../src/domain/common";
+export async function provision(
+  url: string,
+  adminName: string,
+  pw: string,
+  localPassword?: string,
+  runtimePassword?: string,
+) {
+  const db = new Client(connection(url));
+  await db.connect();
+  try {
+    await db.query("begin");
+    const exists = (
+      await db.query("select to_regclass('youth.members') as members")
+    ).rows[0].members;
+    if (!exists)
+      await db.query(
+        readFileSync(
+          "supabase/migrations/20261221094823_youth_reading.sql",
+          "utf8",
+        ),
+      );
+    await db.query(
+      readFileSync(
+        "supabase/migrations/20261221103724_reading_reflections.sql",
+        "utf8",
+      ),
+    );
+    await db.query("set local search_path=youth,pg_catalog");
+    if (localPassword || runtimePassword) {
+      const secret = localPassword ?? runtimePassword;
+      const ddl = (
+        await db.query(
+          "select format('alter role youth_app login password %L', $1::text) as cmd",
+          [secret],
+        )
+      ).rows[0].cmd;
+      await db.query(ddl);
+    }
+    if (!(await db.query("select 1 from bible_books limit 1")).rowCount) {
+      for (const b of books)
+        await db.query("insert into bible_books values($1,$2,$3,$4)", [
+          b.id,
+          b.code,
+          b.name,
+          b.size,
+        ]);
+      await db.query(
+        "insert into bible_chapters select id,generate_series(1,size) from bible_books",
+      );
+    }
+    if (!(await db.query("select 1 from members limit 1")).rowCount) {
+      const y = currentYear();
+      await db.query("insert into reading_years(year) values($1)", [y]);
+      const depts: string[] = [];
+      if (localPassword)
+        for (const [n, c] of [
+          ["사랑부", "#13796e"],
+          ["소망부", "#5778b5"],
+          ["믿음부", "#c37944"],
+          ["기쁨부", "#956ba8"],
+        ]) {
+          depts.push(
+            (
+              await db.query(
+                "insert into departments(name,color) values($1,$2) returning id",
+                [n, c],
+              )
+            ).rows[0].id,
+          );
+        }
+      const names = [
+        normalize(adminName),
+        ...(localPassword
+          ? [
+              "이은혜",
+              "정하늘",
+              "박지훈",
+              "윤서연",
+              "김준호",
+              "한지유",
+              "최지우",
+              "이하은",
+              "강도윤",
+              "조수민",
+              "오민서",
+              "김시온",
+              "이유진",
+              "최현준",
+              "박지민",
+            ]
+          : []),
+      ];
+      const totals = [
+        426, 619, 388, 233, 507, 344, 521, 321, 349, 0, 399, 91, 65, 170, 274,
+        0,
+      ];
+      for (const [i, name] of names.entries()) {
+        const dept = depts[i % 4] ?? null;
+        const id = (
+          await db.query(
+            "insert into members(name,login_name,password_hash,must_change,admin,department_id) values($1,$1,$2,$3,$4,$5) returning id",
+            [name, await passwordHash(pw), !localPassword, i === 0, dept],
+          )
+        ).rows[0].id;
+        if (localPassword && i >= 1 && i <= 4)
+          await db.query("insert into department_editors values($1,$2,$2)", [
+            dept,
+            id,
+          ]);
+        await db.query(
+          "insert into member_reading_years(member_id,year,ranking_department_id) values($1,$2,$3)",
+          [id, y, dept],
+        );
+        const sheet = (
+          await db.query(
+            "insert into reading_sheets(member_id,year,name) values($1,$2,$3) returning id",
+            [id, y, "성경 일독"],
+          )
+        ).rows[0].id;
+        if (localPassword && totals[i]) {
+          await db.query(
+            `insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by)
+ select $1,$2,book_id,chapter,greatest(make_date($2,1,1),$3::date-(($4-n)/4)::int),$5
+ from (select *,row_number() over(order by (book_id between 40 and 43) desc,book_id,chapter) n from bible_chapters) b where n<=$4 order by n`,
+            [sheet, y, today(), totals[i], id],
+          );
+        }
+      }
+    }
+    await db.query("commit");
+  } finally {
+    await db.end();
+  }
+}

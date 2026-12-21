@@ -1,0 +1,108 @@
+import books from "./books.json";
+export { books };
+export const REFLECTION_LIMIT = 2000;
+export const today = () =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
+    new Date(),
+  );
+export const currentYear = () => Number(today().slice(0, 4));
+export const percent = (count: number, total = 1189) =>
+  total ? Math.round((count / total) * 10000) / 100 : 0;
+export function ranks<T>(
+  rows: T[],
+  score: (row: T) => number,
+  label: (row: T) => string,
+) {
+  let rank = 0,
+    prev = -1;
+  return [...rows]
+    .sort(
+      (a, b) => score(b) - score(a) || label(a).localeCompare(label(b), "ko"),
+    )
+    .map((row) => {
+      const n = score(row);
+      if (n !== prev) {
+        prev = n;
+        rank++;
+      }
+      return { ...row, rank };
+    });
+}
+export type Person = {
+  id: string;
+  name: string;
+  department_id: string | null;
+  photo: string | null;
+  admin: boolean;
+  editor: boolean;
+  active: boolean;
+};
+export type Member = Person & { login_name: string; must_change: boolean };
+export type Department = {
+  id: string;
+  name: string;
+  color: string;
+  photo: string | null;
+  active: boolean;
+};
+export type Stats = {
+  count: number;
+  total: number;
+  rounds: number;
+  ot: number;
+};
+export type Standing = Person &
+  Stats & { group_id: string | null; rank: number; within: number };
+export type Team = Department & {
+  count: number;
+  size: number;
+  total: number;
+  participants: number;
+  finished: number;
+  rank: number;
+};
+export type Sheet = Stats & {
+  id: string;
+  year: number;
+  name: string;
+  archived: boolean;
+  member_id: string;
+};
+export type Entry = {
+  id: string;
+  sheet_id: string;
+  sheet_name: string;
+  book_id: number;
+  chapter: number;
+  date: string;
+  by: string;
+  reflection: string | null;
+};
+export type Audit = {
+  id: string;
+  actor: string;
+  action: string;
+  target: string;
+  reason: string | null;
+  reflection: string | null;
+  time: string;
+  detail: Record<string, unknown>;
+};
+export type Dashboard = {
+  ownerStats: Stats;
+  me: Member;
+  year: number;
+  years: { year: number; closed: boolean }[];
+  departments: Department[];
+  teams: Team[];
+  standings: Standing[];
+  roster: Person[];
+  members: (Member & { included: boolean | null; group_id: string | null })[];
+  owner: Person;
+  sheets: Sheet[];
+  sheet: Sheet | null;
+  counts: Record<string, number>;
+  entries: Entry[];
+  logs: Audit[];
+  updated: string;
+};

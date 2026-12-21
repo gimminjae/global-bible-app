@@ -1,0 +1,412 @@
+@media (max-width: 1100px) {
+  .wrap {
+    width: calc(100% - 48px);
+  }
+  nav {
+    gap: 10px;
+  }
+  nav button {
+    font-size: 0.91rem;
+    gap: 5px;
+  }
+  nav svg {
+    display: none;
+  }
+  .hero-inner {
+    width: 52%;
+  }
+  .stats button {
+    padding-left: 23px;
+    gap: 12px;
+  }
+  .scenery {
+    background-size: auto 100%;
+    background-position: 55% center;
+  }
+}
+@media (max-width: 900px) {
+  .wrap {
+    max-width: 720px;
+  }
+  nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: auto;
+    gap: 0;
+    padding: 8px 5px calc(8px + env(safe-area-inset-bottom));
+    background: white;
+    border-top: 1px solid var(--line);
+    z-index: 9;
+    box-shadow: 0 -6px 25px #103a2a04;
+  }
+  nav button {
+    flex: 1;
+    flex-direction: column;
+    height: 50px;
+    justify-content: center;
+    gap: 3px;
+    font-size: 0.8rem;
+  }
+  nav button[aria-current]:after {
+    display: none;
+  }
+  nav svg {
+    display: block;
+    width: 21px;
+    height: 21px;
+  }
+  .page {
+    padding: 26px 0 110px;
+  }
+  .top {
+    height: 69px;
+  }
+  .pad {
+    padding: 21px;
+  }
+  .cols {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+  .stats button {
+    padding: 0 14px;
+    justify-content: center;
+  }
+  .stats .square {
+    display: none;
+  }
+  .stats strong {
+    font-size: 1.2rem;
+  }
+  .hero-inner {
+    padding: 27px 24px;
+    width: 56%;
+  }
+  .hero:before {
+    left: 25%;
+  }
+  .hero:after {
+    background: linear-gradient(
+      90deg,
+      #e4f3e9 34%,
+      #e4f3e9eb 45%,
+      #e4f3e900 70%
+    );
+  }
+  .toast {
+    bottom: 100px;
+  }
+  .welcome {
+    grid-template-columns: 1fr 1.15fr;
+    padding: 12px;
+  }
+  .access {
+    padding: 34px;
+  }
+  .verse h1 {
+    font-size: 1.5rem;
+  }
+  .scenery {
+    padding: 30px 24px;
+  }
+}
+@media (max-width: 730px) {
+  .welcome {
+    display: block;
+    padding: 0;
+  }
+  .scenery {
+    height: clamp(230px, 34svh, 320px);
+    border-radius: 0;
+    background-size: cover;
+    background-position: center 38%;
+    padding: 23px 24px;
+  }
+  .scenery:after {
+    background: linear-gradient(
+      153deg,
+      #d3ede5 0%,
+      #e6f1e1c9 31%,
+      transparent 59%
+    );
+  }
+  .verse {
+    margin-top: 17px;
+  }
+  .verse h1 {
+    font-size: 1.23rem;
+    line-height: 1.48;
+  }
+  .verse p {
+    margin-top: 6px;
+    font-size: 0.8rem;
+  }
+  .access {
+    padding: 29px 24px 40px;
+    display: block;
+    position: relative;
+    border-radius: 25px 25px 0 0;
+    margin-top: -19px;
+    background: white;
+  }
+  .access-inner {
+    margin: auto;
+    max-width: 460px;
+    width: 100%;
+  }
+  .bookmark {
+    display: none;
+  }
+  .access h2 {
+    font-size: 1.5rem;
+    margin: 0 0 8px;
+  }
+  .access p {
+    font-size: 0.91rem;
+  }
+  .access form {
+    margin: 23px 0 17px;
+    gap: 16px;
+  }
+  .access input {
+    min-height: 49px;
+  }
+  .demo {
+    margin-top: 22px;
+  }
+  .wrap {
+    width: calc(100% - 34px);
+  }
+  .brand {
+    font-size: 1.04rem;
+    gap: 7px;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .top {
+    height: 64px;
+  }
+  .tools {
+    gap: 9px;
+  }
+  .year > svg {
+    display: none;
+  }
+  .year select {
+    font-size: 0.85rem;
+    padding: 6px 24px 6px 10px;
+    min-height: 36px;
+  }
+  .year .select svg {
+    right: 7px;
+  }
+  .tools .avatar {
+    max-width: 32px;
+    max-height: 32px;
+  }
+  h1 {
+    font-size: 1.48rem;
+  }
+  h2 {
+    font-size: 1.1rem;
+  }
+  .heading {
+    margin-bottom: 17px;
+  }
+  .page {
+    padding-top: 21px;
+  }
+  .pad {
+    padding: 18px;
+  }
+  .card {
+    border-radius: 16px;
+  }
+  .hero {
+    border-radius: 18px;
+  }
+  .hero:before {
+    left: 0;
+    background-position: 80% 59%;
+    background-size: auto 158%;
+  }
+  .hero:after {
+    background: linear-gradient(
+      90deg,
+      #e4f3e9 16%,
+      #e4f3e9ee 35%,
+      #e4f3e91a 74%
+    );
+  }
+  .hero-inner {
+    padding: 22px 14px 22px 19px;
+    width: 67%;
+  }
+  .hero .bar {
+    max-width: 185px;
+  }
+  .hero h2 {
+    font-size: 0.95rem;
+  }
+  .baseline {
+    gap: 6px 10px;
+  }
+  .baseline strong {
+    font-size: 2rem;
+  }
+  .baseline span,
+  .baseline em {
+    font-size: 0.87rem;
+  }
+  .substats {
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+  }
+  .substats b {
+    margin-left: 1px;
+  }
+  .hero .btn {
+    margin-top: 18px;
+    min-height: 41px;
+    padding: 9px 14px;
+    font-size: 0.89rem;
+  }
+  .stats {
+    margin-top: 14px;
+    padding-block: 17px;
+  }
+  .stats button {
+    font-size: 0.8rem;
+    padding: 0 2px;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .stats strong {
+    font-size: 1.07rem;
+    margin-top: 2px;
+  }
+  .hero ~ .cols,
+  .summary + .cols {
+    margin-top: 14px;
+  }
+  .listrow {
+    gap: 10px;
+    font-size: 0.95rem;
+  }
+  .place {
+    min-width: 17px;
+  }
+  .personBar {
+    display: none;
+  }
+  .person > div.text-right {
+    min-width: 60px;
+  }
+  .person .avatar {
+    max-width: 34px;
+    max-height: 34px;
+  }
+  .listrow .grow {
+    min-width: 0;
+  }
+  .team {
+    min-height: 74px;
+  }
+  .managed {
+    flex-wrap: wrap;
+  }
+  .managed > div:last-child {
+    width: 100%;
+    gap: 5px;
+  }
+  .managed button {
+    padding: 7px 9px;
+    font-size: 0.82rem;
+    gap: 4px;
+  }
+  .managed button svg {
+    display: none;
+  }
+  .filters select {
+    font-size: 0.9rem;
+    padding-left: 10px;
+  }
+  .summary {
+    display: block;
+  }
+  .summary .progress {
+    width: 100%;
+    margin-top: 12px;
+  }
+  .chapterPanel {
+    padding: 5px 6px 18px;
+  }
+  .chapters {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    gap: 13px 8px;
+  }
+  .chapter button:first-child {
+    width: 43px;
+    height: 43px;
+  }
+  dialog form {
+    padding: 20px;
+  }
+  .btn {
+    padding-inline: 13px;
+  }
+  small,
+  .muted,
+  .eyebrow,
+  footer {
+    font-size: 0.83rem;
+  }
+  footer {
+    padding-top: 20px;
+  }
+}
+@media (min-width: 480px) and (max-width: 730px) {
+  .scenery {
+    background-position: 50% 51%;
+  }
+  .verse {
+    margin-top: 17px;
+  }
+}
+@media (max-width: 390px) {
+  .tools > button {
+    display: none;
+  }
+  .hero-inner {
+    width: 69%;
+    padding: 19px 12px 19px 15px;
+  }
+  .substats {
+    gap: 7px;
+  }
+  .filters {
+    flex-wrap: wrap;
+  }
+  .filters .search {
+    width: 100%;
+  }
+  .link {
+    font-size: 0.83rem;
+  }
+}
+@media (max-height: 750px) and (min-width: 731px) {
+  .verse {
+    margin-top: 36px;
+  }
+  .scenery {
+    background-position: 50% 53%;
+  }
+  .welcome {
+    min-height: 750px;
+  }
+}

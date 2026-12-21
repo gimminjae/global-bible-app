@@ -1,0 +1,398 @@
+[
+  {
+    "id": 1,
+    "code": "genesis",
+    "name": "창세기",
+    "size": 50
+  },
+  {
+    "id": 2,
+    "code": "exodus",
+    "name": "출애굽기",
+    "size": 40
+  },
+  {
+    "id": 3,
+    "code": "leviticus",
+    "name": "레위기",
+    "size": 27
+  },
+  {
+    "id": 4,
+    "code": "numbers",
+    "name": "민수기",
+    "size": 36
+  },
+  {
+    "id": 5,
+    "code": "deuteronomy",
+    "name": "신명기",
+    "size": 34
+  },
+  {
+    "id": 6,
+    "code": "joshua",
+    "name": "여호수아",
+    "size": 24
+  },
+  {
+    "id": 7,
+    "code": "judges",
+    "name": "사사기",
+    "size": 21
+  },
+  {
+    "id": 8,
+    "code": "ruth",
+    "name": "룻기",
+    "size": 4
+  },
+  {
+    "id": 9,
+    "code": "1samuel",
+    "name": "사무엘상",
+    "size": 31
+  },
+  {
+    "id": 10,
+    "code": "2samuel",
+    "name": "사무엘하",
+    "size": 24
+  },
+  {
+    "id": 11,
+    "code": "1kings",
+    "name": "열왕기상",
+    "size": 22
+  },
+  {
+    "id": 12,
+    "code": "2kings",
+    "name": "열왕기하",
+    "size": 25
+  },
+  {
+    "id": 13,
+    "code": "1chronicles",
+    "name": "역대상",
+    "size": 29
+  },
+  {
+    "id": 14,
+    "code": "2chronicles",
+    "name": "역대하",
+    "size": 36
+  },
+  {
+    "id": 15,
+    "code": "ezra",
+    "name": "에스라",
+    "size": 10
+  },
+  {
+    "id": 16,
+    "code": "nehemiah",
+    "name": "느헤미야",
+    "size": 13
+  },
+  {
+    "id": 17,
+    "code": "esther",
+    "name": "에스더",
+    "size": 10
+  },
+  {
+    "id": 18,
+    "code": "job",
+    "name": "욥기",
+    "size": 42
+  },
+  {
+    "id": 19,
+    "code": "psalms",
+    "name": "시편",
+    "size": 150
+  },
+  {
+    "id": 20,
+    "code": "proverbs",
+    "name": "잠언",
+    "size": 31
+  },
+  {
+    "id": 21,
+    "code": "ecclesiastes",
+    "name": "전도서",
+    "size": 12
+  },
+  {
+    "id": 22,
+    "code": "songofsolomon",
+    "name": "아가",
+    "size": 8
+  },
+  {
+    "id": 23,
+    "code": "isaiah",
+    "name": "이사야",
+    "size": 66
+  },
+  {
+    "id": 24,
+    "code": "jeremiah",
+    "name": "예레미야",
+    "size": 52
+  },
+  {
+    "id": 25,
+    "code": "lamentations",
+    "name": "예레미야애가",
+    "size": 5
+  },
+  {
+    "id": 26,
+    "code": "ezekiel",
+    "name": "에스겔",
+    "size": 48
+  },
+  {
+    "id": 27,
+    "code": "daniel",
+    "name": "다니엘",
+    "size": 12
+  },
+  {
+    "id": 28,
+    "code": "hosea",
+    "name": "호세아",
+    "size": 14
+  },
+  {
+    "id": 29,
+    "code": "joel",
+    "name": "요엘",
+    "size": 3
+  },
+  {
+    "id": 30,
+    "code": "amos",
+    "name": "아모스",
+    "size": 9
+  },
+  {
+    "id": 31,
+    "code": "obadiah",
+    "name": "오바댜",
+    "size": 1
+  },
+  {
+    "id": 32,
+    "code": "jonah",
+    "name": "요나",
+    "size": 4
+  },
+  {
+    "id": 33,
+    "code": "micah",
+    "name": "미가",
+    "size": 7
+  },
+  {
+    "id": 34,
+    "code": "nahum",
+    "name": "나훔",
+    "size": 3
+  },
+  {
+    "id": 35,
+    "code": "habakkuk",
+    "name": "하박국",
+    "size": 3
+  },
+  {
+    "id": 36,
+    "code": "zephaniah",
+    "name": "스바냐",
+    "size": 3
+  },
+  {
+    "id": 37,
+    "code": "haggai",
+    "name": "학개",
+    "size": 2
+  },
+  {
+    "id": 38,
+    "code": "zechariah",
+    "name": "스가랴",
+    "size": 14
+  },
+  {
+    "id": 39,
+    "code": "malachi",
+    "name": "말라기",
+    "size": 4
+  },
+  {
+    "id": 40,
+    "code": "matthew",
+    "name": "마태복음",
+    "size": 28
+  },
+  {
+    "id": 41,
+    "code": "mark",
+    "name": "마가복음",
+    "size": 16
+  },
+  {
+    "id": 42,
+    "code": "luke",
+    "name": "누가복음",
+    "size": 24
+  },
+  {
+    "id": 43,
+    "code": "john",
+    "name": "요한복음",
+    "size": 21
+  },
+  {
+    "id": 44,
+    "code": "acts",
+    "name": "사도행전",
+    "size": 28
+  },
+  {
+    "id": 45,
+    "code": "romans",
+    "name": "로마서",
+    "size": 16
+  },
+  {
+    "id": 46,
+    "code": "1corinthians",
+    "name": "고린도전서",
+    "size": 16
+  },
+  {
+    "id": 47,
+    "code": "2corinthians",
+    "name": "고린도후서",
+    "size": 13
+  },
+  {
+    "id": 48,
+    "code": "galatians",
+    "name": "갈라디아서",
+    "size": 6
+  },
+  {
+    "id": 49,
+    "code": "ephesians",
+    "name": "에베소서",
+    "size": 6
+  },
+  {
+    "id": 50,
+    "code": "philippians",
+    "name": "빌립보서",
+    "size": 4
+  },
+  {
+    "id": 51,
+    "code": "colossians",
+    "name": "골로새서",
+    "size": 4
+  },
+  {
+    "id": 52,
+    "code": "1thessalonians",
+    "name": "데살로니가전서",
+    "size": 5
+  },
+  {
+    "id": 53,
+    "code": "2thessalonians",
+    "name": "데살로니가후서",
+    "size": 3
+  },
+  {
+    "id": 54,
+    "code": "1timothy",
+    "name": "디모데전서",
+    "size": 6
+  },
+  {
+    "id": 55,
+    "code": "2timothy",
+    "name": "디모데후서",
+    "size": 4
+  },
+  {
+    "id": 56,
+    "code": "titus",
+    "name": "디도서",
+    "size": 3
+  },
+  {
+    "id": 57,
+    "code": "philemon",
+    "name": "빌레몬서",
+    "size": 1
+  },
+  {
+    "id": 58,
+    "code": "hebrews",
+    "name": "히브리서",
+    "size": 13
+  },
+  {
+    "id": 59,
+    "code": "james",
+    "name": "야고보서",
+    "size": 5
+  },
+  {
+    "id": 60,
+    "code": "1peter",
+    "name": "베드로전서",
+    "size": 5
+  },
+  {
+    "id": 61,
+    "code": "2peter",
+    "name": "베드로후서",
+    "size": 3
+  },
+  {
+    "id": 62,
+    "code": "1john",
+    "name": "요한일서",
+    "size": 5
+  },
+  {
+    "id": 63,
+    "code": "2john",
+    "name": "요한이서",
+    "size": 1
+  },
+  {
+    "id": 64,
+    "code": "3john",
+    "name": "요한삼서",
+    "size": 1
+  },
+  {
+    "id": 65,
+    "code": "jude",
+    "name": "유다서",
+    "size": 1
+  },
+  {
+    "id": 66,
+    "code": "revelation",
+    "name": "요한계시록",
+    "size": 22
+  }
+]

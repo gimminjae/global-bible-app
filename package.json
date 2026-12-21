@@ -1,0 +1,53 @@
+{
+  "name": "guri-youth-bible",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 3210",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 3210",
+    "local": "node --import tsx scripts/local.ts",
+    "db:sql": "node --import tsx scripts/export-sql.ts",
+    "db:setup": "node --env-file-if-exists=.env.local --import tsx scripts/setup.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "check:services": "node --env-file-if-exists=.env.local --import tsx scripts/check.ts",
+    "test:load": "node --import tsx scripts/benchmark.ts",
+    "test:browser": "node --import tsx tests/browser.ts",
+    "preview:shots": "node --import tsx scripts/preview.ts",
+    "format": "prettier --write src scripts tests next.config.ts package.json tsconfig.json"
+  },
+  "engines": {
+    "node": ">=22.14"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1194.0",
+    "@aws-sdk/s3-request-presigner": "3.1194.0",
+    "@fontsource-variable/noto-sans-kr": "5.3.2",
+    "@node-rs/argon2": "2.2.2",
+    "lucide-react": "1.94.0",
+    "next": "16.5.3",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/s3rver": "3.7.4",
+    "embedded-postgres": "17.12.0-beta.19",
+    "playwright": "1.66.1",
+    "prettier": "3.10.3",
+    "s3rver": "3.7.1",
+    "supabase": "3.7.0",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}

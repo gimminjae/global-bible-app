@@ -1,0 +1,417 @@
+"use client";
+import { useEffect, useState, useRef, useCallback } from "react";
+import {
+  BookOpen,
+  House,
+  ChartNoAxesColumn,
+  Users,
+  UserRound,
+  Settings2,
+  CalendarDays,
+  LoaderCircle,
+  CheckCircle2,
+  RotateCw,
+} from "lucide-react";
+import type { Dashboard } from "@/domain/common";
+import {
+  api,
+  Brand,
+  Select,
+  Password,
+  Context,
+  Dialog,
+  Avatar,
+  message,
+  Problem,
+  type View,
+  type ModalData,
+} from "./ui";
+import { Home, Ranking, Departments } from "./overview";
+import { Reading } from "./reading";
+import { Admin, Profile } from "./admin";
+const routes = [
+  ["/", "홈", House],
+  ["/reading", "내 읽기표", BookOpen],
+  ["/rankings", "순위", ChartNoAxesColumn],
+  ["/departments", "부서", Users],
+  ["/me", "내 정보", UserRound],
+  ["/admin", "관리", Settings2],
+] as const;
+function readView(): View {
+  const q = new URLSearchParams(location.search);
+  return {
+    path: location.pathname,
+    year: Number(q.get("year")) || undefined,
+    member: q.get("member") || undefined,
+    sheet: q.get("sheet") || undefined,
+    department: q.get("department") || undefined,
+    book: Number(q.get("book")) || undefined,
+    chapter: Number(q.get("chapter")) || undefined,
+    page: Number(q.get("page")) || 0,
+    all: q.get("all") || undefined,
+    logPage: Number(q.get("logPage")) || 0,
+  };
+}
+function url(v: View) {
+  const q = new URLSearchParams();
+  for (const [k, val] of Object.entries(v))
+    if (k !== "path" && val) q.set(k, String(val));
+  return v.path + (q.size ? "?" + q.toString() : "");
+}
+export default function App({
+  signedIn,
+  demo,
+}: {
+  signedIn: boolean;
+  demo: boolean;
+}) {
+  const [data, set] = useState<Dashboard | null>(null),
+    [view, setView] = useState<View>({ path: "/" });
+  const [busy, setBusy] = useState(false),
+    [mode, setMode] = useState(signedIn ? "loading" : "login"),
+    [error, fail] = useState(""),
+    [modal, open] = useState<ModalData | null>(null),
+    [toast, notify] = useState("");
+  const sequence = useRef(0),
+    lock = useRef(false);
+  const reset = useCallback((m = "login") => {
+    sequence.current++;
+    set(null);
+    open(null);
+    setMode(m);
+    fail("");
+    notify("");
+    window.history.replaceState(null, "", "/login");
+  }, []);
+  const refresh = useCallback(
+    async (v: View) => {
+      const n = ++sequence.current;
+      try {
+        const d = await api<Dashboard>("state" + url(v).slice(v.path.length));
+        if (n !== sequence.current) return;
+        set(d);
+        setView(v);
+        setMode("app");
+        fail("");
+      } catch (e) {
+        if (n !== sequence.current) return;
+        if (e instanceof Problem && [401, 428].includes(e.status)) {
+          reset(e.status === 401 ? "login" : "password");
+          return;
+        }
+        setMode("error");
+        fail(message(e));
+        open(null);
+      }
+    },
+    [reset],
+  );
+  const go = (path: string, opts: Partial<View> = {}) => {
+    const v = { year: data?.year, ...opts, path };
+    window.history.pushState(null, "", url(v));
+    open(null);
+    window.scrollTo(0, 0);
+    void refresh(v);
+  };
+  const reload = () => refresh(readView());
+  useEffect(() => {
+    function pop() {
+      open(null);
+      const v = readView();
+      if (v.path === "/login") {
+        v.path = "/";
+        history.replaceState(null, "", "/");
+      }
+      void refresh(v);
+    }
+    if (signedIn) pop();
+    window.addEventListener("popstate", pop);
+    return () => {
+      sequence.current++;
+      window.removeEventListener("popstate", pop);
+    };
+  }, [signedIn, refresh]);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => notify(""), 2800);
+    return () => clearTimeout(id);
+  }, [toast]);
+  useEffect(() => {
+    if (mode !== "app") return;
+    const update = () => {
+      if (!document.hidden && !lock.current) void refresh(readView());
+    };
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, [mode, refresh]);
+  async function run(f: () => Promise<unknown>) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    fail("");
+    try {
+      await f();
+    } catch (e) {
+      if (e instanceof Problem && e.status === 401 && mode === "app") reset();
+      fail(message(e));
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+  async function save(command: object, reason?: string) {
+    const payload = { command, reason, requestId: crypto.randomUUID() };
+    const submit = () => api<{ id?: string }>("change", payload);
+    let result;
+    try {
+      result = await submit();
+    } catch (e) {
+      if (e instanceof TypeError) result = await submit();
+      else throw e;
+    }
+    await reload();
+    notify("저장했습니다.");
+    return result;
+  }
+  async function logout() {
+    await api("logout", {});
+    reset();
+  }
+  async function login(name: string, password: string) {
+    const res = await api<{ mustChange: boolean }>("login", { name, password });
+    if (res.mustChange) {
+      reset("password");
+      return;
+    }
+    history.replaceState(null, "", "/");
+    await refresh({ path: "/" });
+  }
+  if (mode === "loading")
+    return (
+      <div className="loading">
+        <LoaderCircle className="animate-spin" />
+        읽기표를 불러오고 있어요.
+      </div>
+    );
+  if (mode === "error")
+    return (
+      <div className="loading">
+        <p>{error}</p>
+        <button className="btn" onClick={() => go("/")}>
+          홈으로
+        </button>
+        <button className="link" onClick={() => void run(logout)}>
+          로그아웃
+        </button>
+      </div>
+    );
+  if (!data)
+    return (
+      <main className="welcome">
+        <div className="scenery">
+          <Brand />
+          <div className="verse">
+            <h1>
+              주의 말씀은 내 발에 등이요
+              <br />내 길에 빛이니이다
+            </h1>
+            <p>시편 119편 105절</p>
+          </div>
+        </div>
+        <div className="access">
+          <div className="access-inner">
+            <div className="bookmark">
+              <BookOpen size={32} strokeWidth={1.7} />
+            </div>
+            <h2>
+              {mode === "password" ? "새 비밀번호 설정" : "성경읽기 로그인"}
+            </h2>
+            <p>
+              {mode === "password"
+                ? "첫 로그인입니다. 사용할 비밀번호를 정해 주세요."
+                : "구리교회 청년회에 등록된 이름으로 로그인하세요."}
+            </p>
+            <form
+              key={mode}
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const v = Object.fromEntries(
+                  new FormData(e.currentTarget),
+                ) as Record<string, string>;
+                void run(async () => {
+                  if (mode === "password") {
+                    await api("password", { old: v.password, next: v.next });
+                    reset();
+                    notify("비밀번호를 변경했습니다. 다시 로그인하세요.");
+                  } else await login(v.name, v.password);
+                });
+              }}
+            >
+              {mode === "login" && (
+                <label>
+                  이름
+                  <input
+                    name="name"
+                    required
+                    autoComplete="username"
+                    placeholder="이름을 입력하세요"
+                    maxLength={60}
+                  />
+                </label>
+              )}
+              <Password
+                current
+                label={mode === "password" ? "임시 비밀번호" : "비밀번호"}
+              />
+              {mode === "password" && (
+                <Password name="next" label="새 비밀번호" />
+              )}
+              {error && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+              {toast && <p role="status">{toast}</p>}
+              <button className="btn tall" disabled={busy}>
+                {busy ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : mode === "password" ? (
+                  "변경하기"
+                ) : (
+                  "로그인"
+                )}
+              </button>
+            </form>
+            {mode === "password" ? (
+              <button className="link" onClick={() => void run(logout)}>
+                로그아웃
+              </button>
+            ) : (
+              <>
+                <details>
+                  <summary>비밀번호를 잊으셨나요?</summary>
+                  <p>청년회 관리자에게 임시 비밀번호 발급을 요청해 주세요.</p>
+                </details>
+                {demo && (
+                  <button
+                    className="demo"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(() => login("김민재", "reading1234"))
+                    }
+                  >
+                    예시 데이터로 둘러보기
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  const me = data.me;
+  const nav = routes.filter(([p]) => p !== "/admin" || me.admin);
+  return (
+    <Context.Provider
+      value={{ data, view, go, reload, open, busy, notify, save, run, logout }}
+    >
+      <header>
+        <div className="wrap top">
+          <button onClick={() => go("/")}>
+            <Brand />
+          </button>
+          <nav>
+            {nav.map(([path, label, Icon]) => (
+              <button
+                key={path}
+                onClick={() => go(path)}
+                aria-current={path === view.path ? "page" : undefined}
+              >
+                <Icon size={19} />
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="tools">
+            <div className="year">
+              <CalendarDays size={17} />
+              <Select
+                aria-label="연도"
+                value={data.year}
+                onChange={(e) =>
+                  go(view.path, { year: Number(e.target.value) })
+                }
+              >
+                {data.years.map((y) => (
+                  <option key={y.year} value={y.year}>
+                    {y.year}년{y.closed ? " · 마감" : ""}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <button aria-label="내 프로필" onClick={() => go("/me")}>
+              <Avatar who={me} size={37} />
+            </button>
+          </div>
+        </div>
+      </header>
+      <main
+        className="wrap page"
+        key={[
+          view.path,
+          view.sheet,
+          view.department,
+          view.member,
+          view.chapter,
+          data.year,
+        ].join(":")}
+      >
+        {error && (
+          <div className="alert between" role="alert">
+            {error}
+            <button onClick={() => fail("")}>닫기</button>
+          </div>
+        )}
+        {view.path === "/reading" ? (
+          <Reading />
+        ) : view.path === "/rankings" ? (
+          <Ranking />
+        ) : view.path === "/departments" ? (
+          <Departments />
+        ) : view.path === "/me" ? (
+          <Profile />
+        ) : view.path === "/admin" && me.admin ? (
+          <Admin />
+        ) : (
+          <Home />
+        )}
+        <footer>
+          <span>구리교회 청년회</span>
+          <button onClick={() => void run(reload)}>
+            <RotateCw size={14} />
+            {new Date(data.updated).toLocaleTimeString("ko-KR", {
+              timeZone: "Asia/Seoul",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}{" "}
+            기준
+          </button>
+        </footer>
+      </main>
+      {modal && <Dialog config={modal} />}
+      {busy && !modal && (
+        <div className="saving" role="status">
+          <LoaderCircle size={18} className="animate-spin" />
+          처리 중
+        </div>
+      )}
+      {toast && (
+        <div role="status" className="toast">
+          <CheckCircle2 size={19} />
+          {toast}
+        </div>
+      )}
+    </Context.Provider>
+  );
+}
