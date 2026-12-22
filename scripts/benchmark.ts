@@ -27,7 +27,7 @@ await pg.initialise();
 await pg.start();
 try {
   await provision(url("postgres"), "성능시험", secret, undefined, secret);
-  process.env.DATABASE_URL = url("youth_app");
+  process.env.NEXT_PUBLIC_DATABASE_URL = url("youth_app");
   await transaction(async (db) => {
     await db.all(
       `insert into departments(name,color) select '부서'||n,'#123456' from generate_series(1,10)n`,

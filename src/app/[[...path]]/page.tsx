@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { serverEnv } from "@/server/env";
 import App from "@/components/app";
 export default async function Page() {
   const session = (await cookies()).has("guri_session");
@@ -6,8 +7,8 @@ export default async function Page() {
     <App
       signedIn={session}
       demo={
-        process.env.LOCAL_DEMO === "1" &&
-        process.env.AWS_S3_BUCKET_NAME === "guri-local"
+        serverEnv("NEXT_PUBLIC_LOCAL_DEMO") === "1" &&
+        serverEnv("NEXT_PUBLIC_AWS_S3_BUCKET_NAME") === "guri-local"
       }
     />
   );

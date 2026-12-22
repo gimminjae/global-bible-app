@@ -8,6 +8,11 @@ const id = z.uuid(),
 const password = z.string().min(8).max(128);
 const date = z.iso.date().refine((d) => d <= today());
 const reflection = z.string().trim().max(REFLECTION_LIMIT).optional();
+const bookSelection = z.object({
+  book: z.int().min(1).max(books.length),
+  chapters: z.array(z.int().positive()).min(1).max(150),
+  reflection,
+});
 const details = { name, color: z.string().regex(/^#[0-9A-Fa-f]{6}$/) };
 const profile = { name, login: name, department: id.nullable() };
 const command = z.discriminatedUnion("type", [
@@ -21,10 +26,16 @@ const command = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("read"),
     sheet: id,
-    book: z.int().min(1).max(66),
-    chapters: z.array(z.int().positive()).min(1).max(150),
+    book: bookSelection.shape.book,
+    chapters: bookSelection.shape.chapters,
     date,
     reflection,
+  }),
+  z.object({
+    type: z.literal("readBatch"),
+    sheet: id,
+    date,
+    selections: z.array(bookSelection).min(1).max(books.length),
   }),
   z.object({ type: z.literal("void"), entry: id }),
   z.object({ type: z.literal("correct"), entry: id, date, reflection }),
@@ -287,7 +298,7 @@ async function handle(
     [member, y],
   );
   allowOwner(me, owner);
-  if ("reflection" in c && c.reflection !== undefined)
+  if (c.type === "correct" && c.reflection !== undefined)
     check(member === me.id, "묵상은 본인만 작성할 수 있습니다.");
   check(!owner.closed || me.admin, "마감된 연도입니다.");
   if (owner.closed || member !== me.id) reasonRequired(reason);
@@ -322,26 +333,63 @@ async function handle(
       "읽기표와 같은 연도의 날짜를 선택하세요.",
       400,
     );
-  if (c.type === "read") {
-    const chapters = [...new Set(c.chapters)];
+  if (c.type === "read" || c.type === "readBatch") {
+    const selections = c.type === "read" ? [c] : c.selections;
     check(
-      chapters.every((n) => n <= books[c.book - 1].size),
-      "장 범위를 확인해 주세요.",
+      new Set(selections.map((s) => s.book)).size === selections.length,
+      "같은 책은 한 번만 선택해 주세요.",
       400,
     );
-    await db.all(
-      `insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by,mutation_id,item_index,reflection)
- select $1,$2,$3,n,$4,$5,$6,n,$8 from unnest($7::int[]) n`,
-      [sheet.id, y, c.book, c.date, me.id, mid, chapters, c.reflection || null],
-    );
-    await record("읽기 추가", {
-      mutationId: mid,
-      sheetId: sheet.id,
-      book: books[c.book - 1].name,
-      chapters,
-      date: c.date,
+    const groups = selections.map(({ book, chapters, reflection }) => {
+      check(
+        member === me.id || reflection === undefined,
+        "묵상은 본인만 작성할 수 있습니다.",
+      );
+      const b = books[book - 1];
+      check(
+        chapters.every((n) => n <= b.size),
+        "장 범위를 확인해 주세요.",
+        400,
+      );
+      return {
+        book,
+        name: b.name,
+        chapters: [...new Set(chapters)],
+        reflection: reflection || null,
+      };
     });
-    return { added: chapters.length };
+    // Expand once in Postgres. Each book gets its own audit row, without any private text.
+    await db.all(
+      `with selection as (
+        select * from jsonb_to_recordset($1::jsonb) as b(book int, name text, chapters int[], reflection text)
+      ), added as (
+        insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by,mutation_id,item_index,reflection)
+        select $2,$3,b.book,n,$4,$5,$6,row_number() over (order by b.book,n),b.reflection
+        from selection b cross join lateral unnest(b.chapters) n
+      )
+      insert into audit_logs(actor,target,department_id,action,reason,detail)
+      select $5,$7,$8,'읽기 추가',$9,$10::jsonb || jsonb_build_object('bookId',book,'book',name,'chapters',chapters)
+      from selection`,
+      [
+        JSON.stringify(groups),
+        sheet.id,
+        y,
+        c.date,
+        me.id,
+        mid,
+        member,
+        owner.department_id,
+        reason,
+        {
+          year: y,
+          sheet: sheet.name,
+          sheetId: sheet.id,
+          mutationId: mid,
+          date: c.date,
+        },
+      ],
+    );
+    return { added: groups.reduce((sum, b) => sum + b.chapters.length, 0) };
   }
   check(existing);
   await db.all(

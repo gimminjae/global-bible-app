@@ -6,6 +6,7 @@ const migration = (name: string) =>
   readFileSync("supabase/migrations/" + name, "utf8").trim();
 const base = migration("20261221094823_youth_reading.sql");
 const reflections = migration("20261221103724_reading_reflections.sql");
+const edgeRole = migration("20261222131254_edge_runtime_role.sql");
 const literal = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 const catalog = books
   .map(({ id, code, name, size }) =>
@@ -20,6 +21,18 @@ const write = (file: string, sql: string) =>
     out + "/" + file,
     "-- 구리청년 성경읽기 · npm run db:sql\n" + sql.trim() + "\n",
   );
+
+write(
+  "enable-edge.sql",
+  `
+-- 기존 DB의 연결 권한만 설정합니다. 회원과 읽기 기록은 변경하지 않습니다.
+begin;
+${edgeRole}
+set local role youth_app;
+select current_user as db_role, count(*) as chapters from youth.bible_chapters;
+commit;
+`,
+);
 
 write(
   "add-reflections.sql",
@@ -53,6 +66,8 @@ set local lock_timeout = '5s';
 ${base}
 
 ${reflections}
+
+${edgeRole}
 
 insert into youth.bible_books (id, code, name, size) values
   (${catalog});

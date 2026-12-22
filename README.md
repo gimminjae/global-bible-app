@@ -19,12 +19,14 @@ npm run local
 | 이은혜 | 소망부 임원 | 부서 → 소망부 → 현재 소속 회원 → 강도윤 → 읽기표 선택 → 사유 입력 |
 | 강도윤 | 소망부 회원 | 내 읽기표 → 읽기표 추가 → 여러 장 기록, 반복 입력 및 취소 |
 
-로컬 앱은 127.0.0.1의 3210, 54379, 4579 포트를 사용합니다. 브라우저 주소도 `127.0.0.1`을 사용합니다. Ctrl+C로 중지합니다. `.local/`에 보관된 DB와 사진은 다음 실행 때도 유지됩니다. 가입자 명단이나 실제 AWS 설정을 사용하지 않고 시도할 수 있습니다.
+로컬 앱은 127.0.0.1의 3210, 54379, 4579 포트를 사용합니다. 브라우저에서 `http://127.0.0.1:3210` 또는 `http://localhost:3210`으로 접속할 수 있습니다. 두 주소는 로그인 쿠키가 서로 분리되므로 접속 주소를 바꾸면 다시 로그인합니다. Ctrl+C로 중지합니다. `.local/`에 보관된 DB와 사진은 다음 실행 때도 유지됩니다. 가입자 명단이나 실제 AWS 설정을 사용하지 않고 시도할 수 있습니다.
 
 ## 사용 방법
 
-- 홈의 **읽기 기록하기**에서 기본 표를 열거나 내 읽기표에서 새 표를 만듭니다. 읽은 날짜를 고르고 원하는 책과 장을 누르면 한 번씩 기록됩니다. **여러 장 기록**은 한 권 안에서 시작 장과 마지막 장을 지정합니다.
-- **묵상 내용 (선택)**에 글을 적고 장 번호를 누르면 해당 회차에 묵상이 함께 저장됩니다. 최대 2,000자까지 적을 수 있습니다. 여러 장을 한꺼번에 기록하면 각 장에 같은 글이 저장되고, 이후에는 한 건씩 수정할 수 있습니다.
+- 홈의 **읽기 기록하기**에서 기본 표를 열거나 내 읽기표에서 새 표를 만듭니다. 읽은 날짜를 고르고 장 번호를 눌러 선택합니다. 다시 누르면 선택이 해제됩니다. **범위 선택**에서 시작 장과 마지막 장을 지정해 추가할 수 있습니다. 범위가 겹쳐도 한 번만 선택됩니다.
+- 구약과 신약을 오가며 여러 권을 선택할 수 있습니다. **묵상 내용 (선택)**에 책마다 최대 2,000자까지 적을 수 있습니다. 같은 책에서 선택한 장에는 같은 묵상이 남습니다. 장을 선택하지 않은 책의 묵상은 화면에만 남습니다.
+- 하단의 선택 개수를 누르면 책별로 선택한 장을 확인하고 해당 책으로 이동할 수 있습니다. **초기화**는 저장 전의 선택과 묵상을 지웁니다. **한 번에 저장**을 누르면 선택한 날짜로 각 장이 한 번씩 기록됩니다. 이미 읽은 장을 다시 선택해 저장하면 읽은 횟수가 늘어납니다.
+- 장 선택과 묵상 편집은 브라우저 메모리에서만 처리합니다. 저장 시 읽기표 한 개의 기록과 권별 이력을 한 트랜잭션으로 반영한 뒤 화면을 한 번 갱신합니다. 저장 오류가 발생하면 입력 내용을 확인하고 같은 내용으로 재시도할 수 있습니다.
 - **읽기 기록** 또는 장 번호 밑의 **−** 버튼에서 해당 회차를 찾습니다. **기록 수정**을 누르면 날짜와 묵상을 수정할 수 있습니다. 묵상만 지우려면 입력란을 비우고 저장합니다. 읽기 기록을 취소하면 해당 묵상도 함께 삭제됩니다. 읽기표를 보관하면 기록을 남겨 둔 채 입력을 잠급니다.
 - **내 정보 → 변경 이력**에서도 현재 남아 있는 묵상을 확인하고 페이지 안에서 검색할 수 있습니다. 묵상은 앱에서 본인만 읽고 쓸 수 있습니다. 임원과 관리자가 다른 회원의 날짜를 정정해도 글은 유지되며 공용 변경 이력에는 본문이 들어가지 않습니다.
 - 순위에서 개인과 부서를 전환합니다. 한 사람이 두 표에 창세기 1장을 기록하면 진행률은 1장, 총 읽기량은 2장입니다. 모든 장의 읽기 횟수 중 최솟값이 통독 횟수입니다. 동률은 1, 1, 2위로 표시합니다.
@@ -33,36 +35,65 @@ npm run local
 - 관리 → 회원에서 표시 이름과 로그인 이름을 구분합니다. 동명이인은 로그인 이름만 다르게 지정합니다. 임시 비밀번호로 접속하면 먼저 비밀번호를 바꿉니다. 소속 변경 시 기존 임원 권한이 해제되므로 새 부서 임원 지정은 별도로 저장합니다.
 - 현재 소속을 바꿔도 연도별 집계 부서는 유지됩니다. 관리 → 회원 → 연간 집계에서 필요할 때만 변경합니다. 관리 → 연도에서 새로운 연도를 열면 해당 연도의 참여자와 기본 읽기표가 생깁니다.
 
-## Supabase PostgreSQL 연결
+## 환경변수
 
-위바이블의 Expo 앱과 새 웹앱은 인증 방식이 다릅니다. 이 앱은 Next.js 서버에서 이름과 Argon2id 비밀번호 해시를 검증하고 7일간 유효한 HttpOnly 세션을 사용합니다. `src/server/db.ts`는 Supabase의 PostgreSQL 연결 주소를 사용합니다. Expo의 공개 URL과 publishable key만으로는 이 연결을 만들 수 없습니다.
+웹앱과 실행 스크립트에서 직접 설정하는 이름은 모두 `NEXT_PUBLIC_`으로 시작합니다. [예시 파일](.env.example)을 참고해 프로젝트 루트의 `.env` 또는 `.env.local`에 입력하세요. 기존 설정을 옮길 때는 접두사가 없는 이름에만 한 번 붙입니다. Supabase가 함수에 제공하는 `SUPABASE_DB_URL`, `SUPABASE_PUBLISHABLE_KEYS` 등 플랫폼 기본 변수 이름은 그대로 사용합니다.
+
+[Next.js의 환경변수 처리 방식](https://nextjs.org/docs/app/guides/environment-variables#bundling-environment-variables-for-the-browser)에 따라 이 접두사가 붙은 값은 브라우저 코드에 포함될 수 있습니다. DB 접속 정보, 초기 관리자 암호와 AWS 키는 서버에서만 읽고, 클라이언트 컴포넌트에서 참조하거나 화면에 전달하지 마세요. `npm run build`는 브라우저용 파일에서 해당 변수 이름과 설정값을 검사합니다.
+
+## Supabase 연결
+
+웹앱은 다음 두 환경변수가 있으면 Supabase Edge Function `youth-api`를 사용합니다. 프로젝트 루트의 `.env.local` 또는 `.env`에 값을 입력합니다. URL에서 역슬래시를 제외하고, 운영 환경에서는 `NEXT_PUBLIC_APP_ORIGIN`도 실제 앱 주소로 지정하세요.
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+### 이미 읽기표를 설치한 프로젝트
+
+프로젝트에 배포 권한이 있는 계정으로 로그인한 뒤 한 번 배포합니다. 아래 명령은 현재 설정된 Supabase URL에서 대상 프로젝트를 결정합니다.
+
+```sh
+npx supabase login
+npm run supabase:deploy
+npm run dev
+```
+
+배포 명령은 [역할 전환 SQL](supabase/sql-editor/enable-edge.sql)로 `postgres`가 `youth_app` 권한으로 전환할 수 있게 설정하고, 함수 하나를 빌드·배포한 뒤 읽기 전용으로 DB 연결을 확인합니다. 기존 회원과 기록은 유지됩니다. 배포 후 DB 연결만 다시 확인하려면 `npm run supabase:check`를 실행하세요. 함수에 포함되는 서버 로직을 바꾸면 재배포합니다.
+
+Next.js는 [공개 키를 apikey 헤더](https://supabase.com/docs/guides/functions/auth-headers)에 넣어 함수를 호출합니다. 함수는 프로젝트에서 제공하는 [기본 환경변수](https://supabase.com/docs/guides/functions/secrets)를 사용합니다. 플랫폼 JWT 검사를 끄고 함수가 공개 키와 앱 전용 세션, 최초 비밀번호 변경 여부, 부서별 권한을 검사합니다. 이름과 Argon2id 인증을 유지하며 Next.js가 세션을 HttpOnly 쿠키로 보관합니다. `youth` 스키마를 Data API에 노출하지 마세요. 사진 처리와 S3 서명은 Next.js에서 담당합니다.
+
+배포 전에는 함수가 없다는 오류가 표시됩니다. 공개 키와 URL이 있는 상태에서는 다른 DB로 자동 전환하지 않습니다. `npm run local`은 언제나 별도의 예시 DB를 사용합니다.
 
 ### SQL Editor로 직접 적용하기
 
-대상 프로젝트의 [SQL Editor](https://supabase.com/dashboard/project/_/sql)에서 아래 파일 중 한 개를 골라 전체 내용을 실행합니다. 앱의 `npm run db:setup`으로 설치하는 경우 SQL을 먼저 실행하는 단계는 생략할 수 있습니다.
+대상 프로젝트의 [SQL Editor](https://supabase.com/dashboard/project/_/sql)에서 필요한 파일을 실행합니다. 초기 설치를 `npm run db:setup`으로 할 때는 SQL을 먼저 실행하는 단계를 생략할 수 있습니다.
 
 | 대상 | 실행할 SQL | 성공 시 확인할 결과 |
 | --- | --- | --- |
 | 이 앱의 `youth.reading_events`가 이미 있는 DB | [add-reflections.sql](supabase/sql-editor/add-reflections.sql) | `reflection / text / YES`. 기존 기록을 유지하며 여러 번 실행할 수 있습니다. |
 | `youth` 스키마와 `youth_app` 역할이 없는 새 DB | [new-project.sql](supabase/sql-editor/new-project.sql) | `66 / 1189 / true`. 묵상 열이 포함됩니다. 아래 연결 설정 후 `npm run db:setup`으로 서버 계정에 암호를 설정하고 첫 관리자와 올해 읽기표를 만듭니다. |
 
-두 파일은 앱의 마이그레이션과 성경 목록에서 생성합니다. 소스가 바뀌면 `npm run db:sql`로 다시 만들 수 있습니다. SQL Editor에서 실행해도 Supabase CLI의 마이그레이션 이력에는 자동 등록되지 않으므로 같은 DB에 초기 SQL을 중복 실행하지 마세요.
+SQL 파일은 앱의 마이그레이션과 성경 목록에서 생성합니다. 소스가 바뀌면 `npm run db:sql`로 다시 만들 수 있습니다. SQL Editor에서 실행해도 Supabase CLI의 마이그레이션 이력에는 자동 등록되지 않으므로 같은 DB에 초기 SQL을 중복 실행하지 마세요.
 
-### 앱 연결과 첫 관리자 설정
+### 선택 사항인 PostgreSQL 직접 연결과 첫 관리자 설정
+
+이미 `youth` 스키마와 회원이 있으면 Edge Function 방식으로 접속할 때 이 단계는 생략하세요. 두 공개 변수가 모두 비어 있을 때만 Next.js 서버에서 `NEXT_PUBLIC_DATABASE_URL`을 사용합니다. 이 주소에는 `postgresql://`로 시작하는 DB 연결 문자열이 필요합니다.
 
 1. 별도의 Supabase 프로젝트에서 [Connect](https://supabase.com/docs/guides/database/connecting-to-postgres) 화면의 연결 주소를 확인합니다. `.env.example`을 `.env.local`로 복사합니다. 비밀번호에 URL 특수 문자가 있다면 URL 인코딩합니다.
-2. `MIGRATION_DATABASE_URL`에 소유자 직접 연결 또는 세션 풀러 주소를 설정합니다. `DATABASE_URL`은 같은 프로젝트의 전용 역할 `youth_app`을 사용합니다. 풀러의 사용자 이름은 `youth_app.<project-ref>`입니다. 직접 연결은 `youth_app`을 사용합니다. 실행용 암호는 20자 이상으로 별도 생성합니다. 연결 시 서버 인증서를 검증하며 필요한 경우 `PG_CA_CERT`에 프로젝트 CA를 설정합니다.
-3. `INITIAL_ADMIN_NAME`과 `INITIAL_ADMIN_PASSWORD`를 채웁니다. 초기 암호는 12자 이상입니다. `npm run db:setup`은 최초 실행에서 전용 `youth` 스키마와 `youth_app` 역할, 성경 장 목록, 첫 관리자 및 올해 기본 읽기표를 만듭니다. 다시 실행하면 해당 역할의 DB 암호를 `DATABASE_URL` 값으로 맞추며 기존 회원을 초기화하지 않습니다. [초기 마이그레이션](supabase/migrations/20261221094823_youth_reading.sql)을 적용한 기존 DB에는 새 버전 실행 전에 [묵상 열 추가](supabase/migrations/20261221103724_reading_reflections.sql)를 적용합니다. `npm run db:setup`과 `npm run local`은 묵상 열을 자동으로 추가합니다.
+2. `NEXT_PUBLIC_MIGRATION_DATABASE_URL`에 소유자 직접 연결 또는 세션 풀러 주소를 설정합니다. `NEXT_PUBLIC_DATABASE_URL`은 같은 프로젝트의 전용 역할 `youth_app`을 사용합니다. 풀러의 사용자 이름은 `youth_app.<project-ref>`입니다. 직접 연결은 `youth_app`을 사용합니다. 실행용 암호는 20자 이상으로 별도 생성합니다. 연결 시 서버 인증서를 검증하며 필요한 경우 `NEXT_PUBLIC_PG_CA_CERT`에 프로젝트 CA를 설정합니다.
+3. `NEXT_PUBLIC_INITIAL_ADMIN_NAME`과 `NEXT_PUBLIC_INITIAL_ADMIN_PASSWORD`를 채웁니다. 초기 암호는 12자 이상입니다. `npm run db:setup`은 최초 실행에서 전용 `youth` 스키마와 `youth_app` 역할, 성경 장 목록, 첫 관리자 및 올해 기본 읽기표를 만듭니다. 다시 실행하면 해당 역할의 DB 암호를 `NEXT_PUBLIC_DATABASE_URL` 값으로 맞추며 기존 회원을 초기화하지 않습니다. [초기 마이그레이션](supabase/migrations/20261221094823_youth_reading.sql)을 적용한 기존 DB에는 새 버전 실행 전에 [묵상 열 추가](supabase/migrations/20261221103724_reading_reflections.sql)를 적용합니다. `npm run db:setup`과 `npm run local`은 묵상 열을 자동으로 추가합니다.
 4. [Data API 설정](https://supabase.com/docs/guides/api/securing-your-api)에서 `youth`를 외부 노출 스키마에 포함하지 않습니다. 이 프로젝트에서 사용하는 API는 Next.js 서버가 제공하므로 전용 프로젝트라면 Data API를 끌 수 있습니다. 회원과 부서별 접근 권한은 서버가 세션과 현재 DB 관계를 사용해 검사합니다.
-5. `APP_ORIGIN`은 브라우저에서 여는 정확한 출처로 지정합니다. 끝의 슬래시는 제외합니다. 운영은 HTTPS를 사용합니다. 배포 환경에는 실행용 DB 주소, 출처, S3 설정만 넣고 마이그레이션 계정과 초기 암호는 제외합니다.
+5. `NEXT_PUBLIC_APP_ORIGIN`은 브라우저에서 여는 정확한 출처로 지정합니다. 끝의 슬래시는 제외합니다. 운영은 HTTPS를 사용합니다. 배포 환경에는 실행용 DB 주소, 출처, S3 설정만 넣고 마이그레이션 계정과 초기 암호는 제외합니다.
 
 ## AWS S3 연결
 
 위바이블의 S3 지역·버킷·키 설정과 UUID 기반 경로, 업로드 후 DB 반영, 실패 시 삭제 방식을 서버에 맞춰 구현했습니다. [서명 URL](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html)로 브라우저가 임시 파일을 올리고 서버가 실제 이미지 형식과 용량을 검사합니다. 최대 5MB의 JPEG·PNG·WebP를 받아 512px 이내 WebP로 저장합니다.
 
-- 비공개 버킷을 준비하고 `AWS_REGION`, `AWS_S3_BUCKET_NAME`을 설정합니다. 서버의 IAM 역할 또는 `AWS_ACCESS_KEY_ID`와 `AWS_SECRET_ACCESS_KEY`를 사용합니다. 새 프로젝트에서는 키에 `EXPO_PUBLIC_`이나 `NEXT_PUBLIC_` 접두사를 붙이지 않습니다.
+- 비공개 버킷을 준비하고 `NEXT_PUBLIC_AWS_REGION`, `NEXT_PUBLIC_AWS_S3_BUCKET_NAME`을 설정합니다. 서버의 IAM 역할을 사용하면 키 두 개를 비워 둡니다. 직접 설정할 때는 `NEXT_PUBLIC_AWS_ACCESS_KEY_ID`와 `NEXT_PUBLIC_AWS_SECRET_ACCESS_KEY`를 함께 입력합니다.
 - `guri-youth-bible/*` 경로에 한해 GetObject, PutObject, DeleteObject 권한이 필요합니다. 접속 점검 명령의 HeadBucket은 별도로 버킷 수준의 ListBucket 권한을 요구할 수 있습니다.
-- 브라우저에서 업로드할 수 있도록 아래 CORS의 예시 도메인을 실제 `APP_ORIGIN`으로 바꿉니다. `guri-youth-bible/tmp/`에 하루 만료 수명 주기 규칙을 두면 중단된 업로드도 정리됩니다. 임시·이전 객체의 삭제가 실패하면 서버 로그를 확인합니다.
+- 브라우저에서 업로드할 수 있도록 아래 CORS의 예시 도메인을 실제 `NEXT_PUBLIC_APP_ORIGIN`으로 바꿉니다. `guri-youth-bible/tmp/`에 하루 만료 수명 주기 규칙을 두면 중단된 업로드도 정리됩니다. 임시·이전 객체의 삭제가 실패하면 서버 로그를 확인합니다.
 
 ```json
 [
@@ -79,15 +110,19 @@ npm run local
 
 | 명령 | 동작 |
 | --- | --- |
-| `npm run db:sql` | 데이터베이스 접속 없이 `supabase/sql-editor/`의 신규 설치 및 묵상 추가 SQL 생성 |
+| `npm run db:sql` | 데이터베이스 접속 없이 신규 설치, 묵상 추가 및 역할 설정 SQL 생성 |
+| `npm run supabase:build` | 서버 로직을 Deno 함수용 `supabase/functions/youth-api/index.js`로 변환 |
+| `npm run supabase:deploy` | 역할 전환 권한 확인 및 설정, 함수 배포, DB 점검 |
+| `npm run supabase:check` | 함수의 공개 키 검증, DB 연결, 실행 역할, 성경 목록과 묵상 열 확인 |
 | `npm run check:services` | 설정된 DB의 실행 역할, 스키마 접근 범위, 성경 목록과 S3 버킷 접근을 읽기 전용으로 확인 |
-| `npm run dev` | `.env.local`에 연결한 개발 서버 |
+| `npm run dev` | `.env`, `.env.local`을 읽는 개발 서버 |
 | `npm run typecheck` | TypeScript 검사 |
 | `npm test` | 별도 임시 PostgreSQL에서 권한, 중복 요청, 동시 취소, 순위·통독과 마감 검사 |
-| `npm run build` | 배포용 Next.js 빌드 |
+| `npm run build` | 배포용 Next.js 빌드 및 브라우저용 파일의 서버 전용 설정 검사 |
 | `npm run test:browser` | 빌드 후 설치된 Chrome으로 임시 DB·S3·서버를 띄워 실제 입력, 세션과 사진 확인 |
+| `npm run test:edge` | 빌드 후 Deno와 임시 PostgreSQL을 이용해 Supabase 함수 경유 방식으로 같은 브라우저 테스트 실행 |
 | `npm run test:load` | 별도 임시 PostgreSQL에 300명·10개 부서·107만 100건을 만들어 통합 집계 확인 |
 | `npm run preview:shots` | 로컬 예시 서버가 실행 중일 때 Chrome으로 화면을 촬영해 `.local/`에 저장 |
 | `npm start` | 빌드한 앱을 설정된 서버 환경으로 실행 |
 
-테스트는 로컬 전용 포트 3211, 4580, 54380, 54382, 54383을 사용합니다. 회원 정보와 읽기 기록은 서버에서 관리합니다. 배포 전에는 실제 버킷의 CORS, 서버와 DB의 TLS 연결, 관리자 초기 로그인, 백업 복원 및 실기기 입력을 확인합니다.
+테스트는 로컬 전용 포트 3211, 4580, 54380, 54382, 54383, 54385를 사용합니다. 회원 정보와 읽기 기록은 서버에서 관리합니다. 배포 전에는 실제 버킷의 CORS, 서버와 DB의 TLS 연결, 관리자 초기 로그인, 백업 복원 및 실기기 입력을 확인합니다.

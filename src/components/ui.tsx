@@ -41,12 +41,17 @@ export type ModalData = {
 export type AppContext = {
   data: Dashboard;
   view: View;
+  hasDraft: React.RefObject<boolean>;
   go: (path: string, opts?: Partial<View>) => void;
   reload: () => Promise<void>;
   open: (v: ModalData | null) => void;
   busy: boolean;
   notify: (msg: string) => void;
-  save: (command: object, reason?: string) => Promise<{ id?: string }>;
+  save: (
+    command: object,
+    reason?: string,
+    requestId?: string,
+  ) => Promise<{ id?: string }>;
   run: (f: () => Promise<unknown>) => Promise<void>;
   logout: () => Promise<void>;
 };

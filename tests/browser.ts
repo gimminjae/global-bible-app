@@ -4,16 +4,17 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import sharp from "sharp";
+import { books, today } from "../src/domain/common";
 
 const origin = "http://127.0.0.1:3211";
 const server = spawn(
   process.execPath,
-  ["--import", "tsx", "scripts/local.ts", "--test"],
+  ["--import", "tsx", "scripts/local.ts", "--test", ...process.argv.slice(2)],
   { stdio: "inherit" },
 );
 try {
   let ready = false;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 140; i++) {
     if (server.exitCode !== null) break;
     try {
       if ((await fetch(origin)).ok) {
@@ -40,6 +41,23 @@ try {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+    // The local server pins NEXT_PUBLIC_APP_ORIGIN to 127.0.0.1, but users also open localhost.
+    const local = origin.replace("127.0.0.1", "localhost");
+    await p.goto(local);
+    await p.locator("[name=name]").fill("강도윤");
+    await p.locator("[name=password]").fill("reading1234");
+    await button("로그인").click();
+    await heading("강도윤님, 반가워요!");
+    await p.reload();
+    await heading("강도윤님, 반가워요!");
+    assert.equal((await p.request.get(local + "/api/state")).status(), 200);
+    assert.equal((await p.request.get(origin + "/api/state")).status(), 401);
+    await button("내 정보").click();
+    await button("로그아웃").click();
+    await heading("성경읽기 로그인");
+    console.log(
+      "localhost 로그인 → 새로고침 → 호스트별 세션 분리 → 로그아웃 확인",
+    );
     await p.goto(origin);
     await p.locator("[name=name]").fill("강도윤");
     await p.locator("[name=password]").fill("reading1234");
@@ -55,35 +73,121 @@ try {
     const draft = p.locator(".chapterPanel textarea[name=reflection]");
     const field = p.locator("dialog textarea[name=reflection]");
     const rangeNote = "오늘도 창조의 선물을 기억하기";
+    const gospelNote = "마태복음에서 마음에 남은 말씀";
     const note = "빛이 있으라\n오늘은 감사한 일을 하나씩 적어 보자.";
     const revised = "빛이 있으라\n감사한 일을 한 가지씩 나누기";
+    const saveReading = button("한 번에 저장");
+    const calls: string[] = [];
+    p.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === "/api/change" || path === "/api/state") calls.push(path);
+    });
+    await button("창세기 4장 0회").click();
+    await button("초기화").click();
+    assert.equal(
+      await button("창세기 4장 0회").getAttribute("aria-pressed"),
+      "false",
+    );
+    await draft.fill("초안");
+    assert.ok(await saveReading.isDisabled());
+    await button("창세기 1장 0회").click();
+    await button("창세기 4장 0회").click();
+    await button("창세기 4장 0회").click();
     await draft.fill(rangeNote);
     await fits();
-    await button("여러 장 기록").click();
+    await button("범위 선택").click();
     await p.locator("input[name=to]").fill("3");
     assert.equal(await field.inputValue(), rangeNote);
     await fits();
-    if (process.env.PREVIEW_SHOTS)
+    if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS)
       await p.screenshot({ path: ".local/reflection-range.png" });
-    await button("저장").click();
-    await button("창세기 3장 1회, 읽기 추가").waitFor();
+    await button("선택에 추가").click();
+    assert.equal(
+      await p.locator(".chapter button[aria-pressed=true]").count(),
+      3,
+    );
+    await p.getByLabel("성경 바로 선택").selectOption("40");
+    await button("마태복음 1장 0회").click();
+    await button("마태복음 5장 0회").click();
+    await draft.fill(gospelNote);
+    const firstDay = today().slice(0, 4) + "-01-01";
+    await p.locator(".inlineDate input").fill(firstDay);
+    await p.locator(".reviewSelection").click();
+    await p.getByText("1–3장", { exact: true }).waitFor();
+    await fits();
+    for (const width of [320, 390, 1280, 375]) {
+      await p.setViewportSize({ width, height: 812 });
+      await fits();
+      const bar = await p.locator(".selectionBar").boundingBox();
+      const nav = await p.locator("nav").boundingBox();
+      assert.ok(bar && nav && (width > 900 || bar.y + bar.height <= nav.y));
+    }
+    if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS) {
+      await draft.evaluate((el) => el.closest(".book")?.scrollIntoView());
+      await p.mouse.move(2, 2);
+      await p.evaluate(() => document.fonts.ready);
+      await p.screenshot({ path: ".local/reading-batch.png" });
+    }
+    await p.locator(".selectionList button").first().click();
+    assert.equal(await draft.inputValue(), rangeNote);
+    p.once("dialog", (dialog) => void dialog.dismiss());
+    await button("내 읽기표").click();
+    await heading("저녁 묵상");
+    const original = p.url();
+    const leaving = p.waitForEvent("dialog");
+    const back = p.goBack();
+    await (await leaving).dismiss();
+    await back;
+    await p.waitForURL(original);
+    assert.equal(await draft.inputValue(), rangeNote);
+    assert.deepEqual(calls, []);
+    await saveReading.click();
+    await button("창세기 3장 1회").waitFor();
+    assert.deepEqual(calls, ["/api/change", "/api/state"]);
     assert.equal(await draft.inputValue(), "");
     assert.equal(await p.getByText(rangeNote, { exact: true }).count(), 3);
+    assert.equal(await p.getByText(gospelNote, { exact: true }).count(), 2);
+    assert.equal(
+      await p.locator("article small").filter({ hasText: firstDay }).count(),
+      5,
+    );
+    console.log(
+      "번호 선택 · 해제 · 범위와 두 권 묵상 편집 중 요청 0회, 5장 저장 1회 · 조회 1회 확인",
+    );
+    await p.locator(".inlineDate input").fill(today());
     await draft.fill(note);
-    if (process.env.PREVIEW_SHOTS) {
+    await button("창세기 1장 1회").click();
+    if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS) {
       await p.locator(".toast").waitFor({ state: "hidden" });
       await draft.evaluate((el) => el.closest("section")?.scrollIntoView());
       await p.mouse.move(2, 2);
       await p.evaluate(() => document.fonts.ready);
       await p.screenshot({ path: ".local/reflection-input.png" });
     }
-    await button("창세기 1장 1회, 읽기 추가").click();
-    await button("창세기 1장 2회, 읽기 추가").waitFor();
+    // Simulate a lost response after a successful commit and a manual retry.
+    await p.route(
+      "**/api/change",
+      async (route) => {
+        assert.ok((await route.fetch()).ok());
+        await route.fulfill({ status: 503, json: { error: "저장 응답 지연" } });
+      },
+      { times: 1 },
+    );
+    await saveReading.click();
+    await p.getByRole("alert").waitFor();
+    assert.equal(await draft.inputValue(), note);
+    assert.equal(
+      await button("창세기 1장 1회").getAttribute("aria-pressed"),
+      "true",
+    );
+    await saveReading.click();
+    await button("창세기 1장 2회").waitFor();
     assert.equal(await draft.inputValue(), "");
     await p.reload();
     await p.getByText(note, { exact: true }).waitFor();
-    await button("창세기 1장 2회, 읽기 추가").click();
-    await button("창세기 1장 3회, 읽기 추가").waitFor();
+    await button("창세기 1장 2회").click();
+    await saveReading.click();
+    await button("창세기 1장 3회").waitFor();
     await button("창세기 1장 기록 확인 및 취소").click();
     await button("기록 수정").first().click();
     assert.equal(await field.inputValue(), "");
@@ -103,7 +207,7 @@ try {
     await p.locator("dialog").waitFor({ state: "detached" });
     assert.equal(await row.locator(".reflection span").textContent(), revised);
     await fits();
-    if (process.env.PREVIEW_SHOTS) {
+    if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS) {
       await p.reload();
       await row.waitFor();
       await p.screenshot({ path: ".local/reflection-history.png" });
@@ -111,8 +215,8 @@ try {
     const state = async () =>
       await (await p.request.get(origin + "/api/state")).json();
     const d = await state();
-    assert.equal(d.ownerStats.count, 3);
-    assert.equal(d.ownerStats.total, 4);
+    assert.equal(d.ownerStats.count, 5);
+    assert.equal(d.ownerStats.total, 6);
     assert.equal(d.sheets.length, 2);
     assert.equal(d.members.length, 0);
     assert.ok(!JSON.stringify(d).includes("뒤늦게 남긴 묵상"));
@@ -182,10 +286,14 @@ try {
     await p.getByText("읽기표 열기", { exact: true }).first().click();
     await heading("장별 읽기표");
     assert.equal(await draft.count(), 0);
-    await button("창세기 5장 0회, 읽기 추가").click();
+    await button("창세기 5장 0회").click();
+    await button("창세기 7장 0회").click();
+    assert.equal(await p.locator("dialog").count(), 0);
+    await saveReading.click();
     await p.locator("dialog [name=reason]").fill("읽기표 대리 기록 확인");
     await button("저장").click();
-    await button("창세기 5장 1회, 읽기 추가").waitFor();
+    await button("창세기 5장 1회").waitFor();
+    await button("창세기 7장 1회").waitFor();
     await button("읽기표 목록").click();
     await p.getByText("강도윤님의 변경 이력 보기").click();
     await p.getByText(/사유.*읽기표 대리 기록 확인/).waitFor();
@@ -214,6 +322,74 @@ try {
     );
     await p.getByText("화평부", { exact: true }).first().waitFor();
     await fits();
+    const account = await browser.newContext();
+    try {
+      const post = (action: string, data: object) =>
+        account.request.post(origin + "/api/" + action, {
+          headers: { Origin: origin },
+          data,
+        });
+      const temp = await post("login", {
+        name: "새회원",
+        password: "newuser123",
+      });
+      assert.deepEqual(await temp.json(), { mustChange: true });
+      assert.equal(
+        (await account.request.get(origin + "/api/state")).status(),
+        428,
+      );
+      assert.equal(
+        (
+          await post("password", { old: "newuser123", next: "newpassword123" })
+        ).status(),
+        200,
+      );
+      assert.equal(
+        (await account.request.get(origin + "/api/state")).status(),
+        401,
+      );
+      assert.equal(
+        (
+          await post("login", { name: "새회원", password: "newuser123" })
+        ).status(),
+        401,
+      );
+      const signedIn = await post("login", {
+        name: "새회원",
+        password: "newpassword123",
+      });
+      assert.deepEqual(await signedIn.json(), { mustChange: false });
+      assert.equal(
+        (await account.request.get(origin + "/api/state")).status(),
+        200,
+      );
+      const current = await (
+        await account.request.get(origin + "/api/state")
+      ).json();
+      const full = await post("change", {
+        requestId: crypto.randomUUID(),
+        command: {
+          type: "readBatch",
+          sheet: current.sheets[0].id,
+          date: today(),
+          selections: books.map((b) => ({
+            book: b.id,
+            chapters: Array.from({ length: b.size }, (_, i) => i + 1),
+            reflection: b.name.padEnd(2000, "가"),
+          })),
+        },
+      });
+      assert.equal(full.status(), 200);
+      assert.deepEqual(await full.json(), { added: 1189 });
+      console.log(
+        "66권의 2,000자 묵상과 1,189장을 하나의 API 요청으로 저장 확인",
+      );
+    } finally {
+      await account.close();
+    }
+    console.log(
+      "임시 비밀번호 변경 강제, 이전 세션 만료, 새 비밀번호 로그인 확인",
+    );
     assert.deepEqual(errors, []);
     console.log("로그아웃 → 관리자 로그인 → 회원 등록 → 부서 추가 확인");
   } finally {

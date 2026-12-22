@@ -1,0 +1,5 @@
+[functions.youth-api]
+enabled = true
+# The function checks the publishable API key and the app's own sessions.
+verify_jwt = false
+entrypoint = "./functions/youth-api/index.js"

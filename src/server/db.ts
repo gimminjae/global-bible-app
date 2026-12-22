@@ -1,4 +1,5 @@
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
+import { serverEnv } from "./env";
 import { createHash } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 export class HttpError extends Error {
@@ -32,7 +33,7 @@ export function connection(url: string) {
       ? false
       : {
           rejectUnauthorized: true,
-          ca: process.env.PG_CA_CERT?.replaceAll("\\n", "\n"),
+          ca: serverEnv("NEXT_PUBLIC_PG_CA_CERT")?.replaceAll("\\n", "\n"),
         },
     connectionTimeoutMillis: 8000,
   };
@@ -64,17 +65,27 @@ export class Db {
 export async function transaction<T>(
   work: (db: Db) => Promise<T>,
   readOnly = false,
+  edgeUrl?: string,
 ) {
-  check(process.env.DATABASE_URL, "데이터베이스 연결을 설정해 주세요.", 503);
-  const pool = (globals.youthPool ??= new Pool({
-    ...connection(process.env.DATABASE_URL),
-    max: 6,
-  }));
+  const url = edgeUrl ?? serverEnv("NEXT_PUBLIC_DATABASE_URL");
+  check(
+    url && /^postgres(ql)?:\/\//.test(url),
+    "PostgreSQL 접속 주소 또는 Supabase URL과 공개 키를 설정해 주세요.",
+    503,
+  );
+  if (!globals.youthPool) {
+    globals.youthPool = new Pool({ ...connection(url), max: edgeUrl ? 2 : 6 });
+    globals.youthPool.on("error", (e) =>
+      console.error("DB 유휴 연결이 종료됐습니다.", e.name),
+    );
+  }
+  const pool = globals.youthPool;
   const client = await pool.connect();
   try {
     await client.query(
       readOnly ? "begin isolation level repeatable read read only" : "begin",
     );
+    if (edgeUrl) await client.query("set local role youth_app");
     await client.query("set local search_path = youth, pg_catalog");
     const result = await work(new Db(client));
     await client.query("commit");

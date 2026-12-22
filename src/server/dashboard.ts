@@ -135,12 +135,13 @@ export async function dashboard(
       me.id,
     ],
   );
-  // Keep the text out of shared audit data. A range has one note across its live entries.
+  // A batch has one private note per book. Older, single-book logs have no bookId.
   const logs = await db.all<Audit>(
     `select l.id,m.name actor,coalesce(t.name,d.name,'청년회') target,l.reason,l.action,l.detail,
  case when l.target=$7 and not $2 and l.detail ? 'mutationId' then
    (select e.reflection from reading_events e
     where e.mutation_id=(l.detail->>'mutationId')::uuid and e.voided_at is null
+      and (not (l.detail ? 'bookId') or e.book_id=(l.detail->>'bookId')::int)
     order by e.item_index limit 1)
  end as reflection,
  to_char(l.created_at at time zone 'Asia/Seoul','YYYY.MM.DD HH24:MI') time from audit_logs l join members m on m.id=l.actor

@@ -98,6 +98,12 @@
   .toast {
     bottom: 100px;
   }
+  .selectionBar {
+    bottom: calc(75px + env(safe-area-inset-bottom));
+  }
+  html:has(.selectionBar) {
+    scroll-padding-bottom: calc(165px + env(safe-area-inset-bottom));
+  }
   .welcome {
     grid-template-columns: 1fr 1.15fr;
     padding: 12px;
@@ -354,6 +360,21 @@
     width: 43px;
     height: 43px;
   }
+  .book > button:has(.pendingCount) .bar {
+    display: none;
+  }
+  .selectionBar {
+    margin-inline: -10px;
+    max-width: none;
+  }
+  .selectionActions {
+    padding: 8px 9px 8px 12px;
+    gap: 12px;
+  }
+  .reviewSelection {
+    gap: 4px;
+    font-size: 0.91rem;
+  }
   dialog form {
     padding: 20px;
   }
@@ -379,6 +400,12 @@
   }
 }
 @media (max-width: 390px) {
+  .selectionActions .btn svg {
+    display: none;
+  }
+  .selectionActions {
+    gap: 8px;
+  }
   .tools > button {
     display: none;
   }

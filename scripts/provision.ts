@@ -29,6 +29,12 @@ export async function provision(
         "utf8",
       ),
     );
+    await db.query(
+      readFileSync(
+        "supabase/migrations/20261222131254_edge_runtime_role.sql",
+        "utf8",
+      ),
+    );
     await db.query("set local search_path=youth,pg_catalog");
     if (localPassword || runtimePassword) {
       const secret = localPassword ?? runtimePassword;

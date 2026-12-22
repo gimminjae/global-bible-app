@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Logs } from "./admin";
 import {
   BookOpen,
@@ -14,6 +14,8 @@ import {
   Minus,
   Settings2,
   ListChecks,
+  Check,
+  ChevronUp,
 } from "lucide-react";
 import {
   books,
@@ -102,7 +104,7 @@ function ReflectionField({
         aria-describedby={id + "-hint"}
         placeholder={
           onDraft
-            ? "묵상을 적고 장 번호를 눌러 주세요."
+            ? "이 책에서 선택한 장에 남길 묵상을 적어 주세요."
             : "읽으며 마음에 남은 말씀이나 생각을 적어 보세요."
         }
         maxLength={REFLECTION_LIMIT}
@@ -248,66 +250,158 @@ export function Entries() {
     </section>
   );
 }
+type BookDraft = { chapters: number[]; reflection: string };
+const emptyDraft: BookDraft = { chapters: [], reflection: "" };
+function chapterRanges(chapters: number[]) {
+  const ranges: string[] = [];
+  for (let i = 0; i < chapters.length; i++) {
+    const start = chapters[i];
+    while (chapters[i + 1] === chapters[i] + 1) i++;
+    ranges.push(
+      start === chapters[i] ? String(start) : start + "–" + chapters[i],
+    );
+  }
+  return ranges.join(", ") + "장";
+}
 function ChapterGrid({ sheet }: { sheet: Sheet }) {
-  const { data: d, open, view, save, go, busy, run } = useApp();
+  const {
+    data: d,
+    open,
+    view,
+    save,
+    go,
+    busy,
+    run,
+    hasDraft,
+    notify,
+  } = useApp();
   const initial =
     books.find((b) => b.id === view.book)?.id || d.entries[0]?.book_id || 1;
   const [expanded, set] = useState(initial),
     [nt, testament] = useState(initial > 39);
   const [date, day] = useState([today(), d.year + "-12-31"].sort()[0]);
   const own = d.me.id === d.owner.id;
-  const [drafts, setDrafts] = useState<Record<number, string>>({});
-  const draft = (book: number, text: string) =>
-    setDrafts((prev) => ({ ...prev, [book]: text }));
+  const [drafts, setDrafts] = useState<Record<number, BookDraft>>({});
+  const [review, setReview] = useState(false);
+  const retry = useRef<{ payload: string; id: string } | null>(null);
+  const pending = Object.entries(drafts).filter(
+    ([, b]) => b.chapters.length || b.reflection.trim(),
+  );
+  const selections = pending
+    .filter(([, b]) => b.chapters.length)
+    .map(([id, b]) => ({
+      book: Number(id),
+      chapters: b.chapters,
+      reflection: own ? b.reflection.trim() || undefined : undefined,
+    }));
+  const count = selections.reduce((sum, b) => sum + b.chapters.length, 0);
+  const dirty = pending.length > 0;
+  useEffect(() => {
+    if (!dirty) return;
+    hasDraft.current = true;
+    notify("");
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      hasDraft.current = false;
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [dirty, hasDraft, notify]);
+  function update(book: number, edit: (b: BookDraft) => BookDraft) {
+    setDrafts((prev) => ({ ...prev, [book]: edit(prev[book] ?? emptyDraft) }));
+  }
+  function toggle(book: number, n: number) {
+    update(book, (b) => ({
+      ...b,
+      chapters: b.chapters.includes(n)
+        ? b.chapters.filter((c) => c !== n)
+        : [...b.chapters, n].sort((a, b) => a - b),
+    }));
+  }
+  function jumpTo(book: number) {
+    testament(book > 39);
+    set(book);
+    setReview(false);
+    requestAnimationFrame(() =>
+      document
+        .getElementById("book-" + book)
+        ?.scrollIntoView({ block: "start" }),
+    );
+  }
+  function discard() {
+    if (
+      pending.some(([, b]) => b.reflection.trim()) &&
+      !window.confirm("선택한 장과 아직 저장하지 않은 묵상을 모두 지울까요?")
+    )
+      return;
+    setDrafts({});
+    setReview(false);
+    retry.current = null;
+  }
   const locked =
     sheet.archived ||
     (closed(d) && !d.me.admin) ||
     date.slice(0, 4) !== String(d.year);
   const times = (id: number, n: number) => d.counts[id + "-" + n] ?? 0;
-  async function commit(
-    book: number,
-    chapters: number[],
-    readDate: string,
-    reflection?: string,
-    reason?: string,
-  ) {
-    await save(
-      {
-        type: "read",
-        sheet: sheet.id,
-        book,
-        chapters,
-        date: readDate,
-        reflection,
-      },
-      reason,
+  async function commit(reason?: string) {
+    if (!count || locked) return;
+    const command =
+      selections.length === 1
+        ? { type: "read", sheet: sheet.id, date, ...selections[0] }
+        : { type: "readBatch", sheet: sheet.id, date, selections };
+    // A lost response may follow a committed transaction. A retry must reuse its ID.
+    const payload = JSON.stringify({ command, reason });
+    if (retry.current?.payload !== payload)
+      retry.current = { payload, id: crypto.randomUUID() };
+    await save(command, reason, retry.current.id);
+    retry.current = null;
+    // Notes without a selected chapter are still drafts.
+    setDrafts((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).filter(([, b]) => !b.chapters.length),
+      ),
     );
-    draft(book, "");
+    const remaining = pending.length > selections.length;
+    setReview(remaining);
+    notify(
+      remaining
+        ? count + "장 저장 완료 · 남은 묵상은 장을 선택해 주세요"
+        : count + "장을 저장했습니다.",
+    );
   }
-  const record = (book: number, n: number) => {
+  const record = () => {
     if (needReason(d))
       open({
-        title: "읽기 추가",
+        title: "읽기 기록 저장",
         content: (
           <>
             <p>
-              {d.owner.name} · {books[book - 1].name} {n}장 · {date}
+              {d.owner.name} · {date} · 총 {count}장
             </p>
-            {own && <ReflectionField initial={drafts[book]} />}
+            <ul className="muted">
+              {selections.map((s) => (
+                <li key={s.book}>
+                  {books[s.book - 1].name} {chapterRanges(s.chapters)}
+                </li>
+              ))}
+            </ul>
           </>
         ),
         reason: true,
-        onSubmit: (f) => commit(book, [n], date, f.reflection, f.reason),
+        onSubmit: (f) => commit(f.reason),
       });
-    else void run(() => commit(book, [n], date, drafts[book]));
+    else void run(() => commit());
   };
   function range(book: number) {
     const b = books[book - 1];
     open({
-      title: b.name + " 범위 기록",
+      title: b.name + " 범위 선택",
+      label: "선택에 추가",
       content: (
         <>
-          <DateField year={d.year} initial={date} />
           <div className="grid grid-cols-2 gap-3">
             {["시작 장", "마지막 장"].map((s, i) => (
               <label key={s}>
@@ -324,23 +418,22 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
             ))}
           </div>
           <p className="muted">
-            선택한 범위의 각 장을 한 번씩 기록합니다.{" "}
-            {own && "묵상을 작성하면 각 장에 같은 내용이 저장됩니다."}
+            이미 선택한 장은 중복되지 않아요.{" "}
+            {own && "묵상은 이 책에서 선택한 모든 장에 적용됩니다."}
           </p>
-          {own && <ReflectionField initial={drafts[book]} />}
+          {own && <ReflectionField initial={drafts[book]?.reflection} />}
         </>
       ),
-      reason: needReason(d),
-      onSubmit: (f) => {
+      onSubmit: async (f) => {
         const from = Math.min(+f.from, +f.to),
           to = Math.max(+f.from, +f.to);
-        return commit(
-          book,
-          Array.from({ length: to - from + 1 }, (_, i) => i + from),
-          f.date,
-          f.reflection,
-          f.reason,
-        );
+        const range = Array.from({ length: to - from + 1 }, (_, i) => i + from);
+        update(book, (b) => ({
+          chapters: [...new Set([...b.chapters, ...range])].sort(
+            (a, b) => a - b,
+          ),
+          reflection: own ? f.reflection : "",
+        }));
       },
     });
   }
@@ -361,6 +454,7 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
             <input
               type="date"
               value={date}
+              disabled={busy}
               min={d.year + "-01-01"}
               max={[today(), d.year + "-12-31"].sort()[0]}
               onChange={(e) => {
@@ -389,16 +483,7 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
         <Select
           aria-label="성경 바로 선택"
           value={expanded || ""}
-          onChange={(e) => {
-            const id = Number(e.target.value);
-            testament(id > 39);
-            set(id);
-            requestAnimationFrame(() =>
-              document
-                .getElementById("book-" + id)
-                ?.scrollIntoView({ block: "start" }),
-            );
-          }}
+          onChange={(e) => jumpTo(Number(e.target.value))}
         >
           <option disabled value="">
             책 선택
@@ -426,9 +511,9 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
           "읽기 전용입니다."
         ) : (
           <>
-            장 번호를 누르면 1회 기록됩니다.{" "}
-            {own && "입력한 묵상도 함께 저장돼요. "}− 버튼으로 기록을 확인하고
-            수정하거나 취소할 수 있어요.
+            장 번호를 눌러 선택하거나 해제한 뒤 <b>한 번에 저장</b>을 눌러
+            주세요. {own && "묵상은 같은 책에서 선택한 장에 함께 저장됩니다. "}−
+            버튼으로 이전 기록을 확인할 수 있어요.
           </>
         )}
       </p>
@@ -436,7 +521,8 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
         .filter((b) => b.id > 39 === nt)
         .map((b) => {
           const chapters = Array.from({ length: b.size }, (_, i) => i + 1);
-          const count = chapters.filter((n) => times(b.id, n)).length;
+          const saved = chapters.filter((n) => times(b.id, n)).length;
+          const draft = drafts[b.id] ?? emptyDraft;
           const rangeButton = (
             <button
               className="link"
@@ -444,7 +530,7 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
               onClick={() => range(b.id)}
             >
               <ListChecks />
-              여러 장 기록
+              범위 선택
             </button>
           );
           return (
@@ -455,10 +541,15 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
                 onClick={() => set(expanded === b.id ? 0 : b.id)}
               >
                 <b className="grow text-left">{b.name}</b>
+                {draft.chapters.length > 0 && (
+                  <span className="pendingCount">
+                    {draft.chapters.length}장 선택
+                  </span>
+                )}
                 <small>
-                  {count} / {b.size}장
+                  {saved} / {b.size}장
                 </small>
-                <Bar value={percent(count, b.size)} />
+                <Bar value={percent(saved, b.size)} />
                 <ChevronDown size={18} />
               </button>
               {expanded === b.id && (
@@ -467,8 +558,10 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
                     <div className="mb-4">
                       {own ? (
                         <ReflectionField
-                          initial={drafts[b.id]}
-                          onDraft={(text) => draft(b.id, text)}
+                          initial={draft.reflection}
+                          onDraft={(reflection) =>
+                            update(b.id, (prev) => ({ ...prev, reflection }))
+                          }
                           action={rangeButton}
                         />
                       ) : (
@@ -479,17 +572,24 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
                   <div className="chapters">
                     {chapters.map((n) => {
                       const t = times(b.id, n);
+                      const selected = draft.chapters.includes(n);
                       return (
                         <div className="chapter" key={n}>
                           <button
                             disabled={busy || locked}
                             className={t ? "read" : ""}
-                            aria-label={
-                              b.name + " " + n + "장 " + t + "회, 읽기 추가"
-                            }
-                            onClick={() => record(b.id, n)}
+                            aria-pressed={selected}
+                            aria-label={b.name + " " + n + "장 " + t + "회"}
+                            onClick={() => toggle(b.id, n)}
                           >
                             {n}
+                            {selected && (
+                              <Check
+                                className="chapterCheck"
+                                size={16}
+                                aria-hidden
+                              />
+                            )}
                             {t > 0 && <sup>{t > 99 ? "99+" : t}</sup>}
                           </button>
                           {t > 0 && (
@@ -515,6 +615,58 @@ function ChapterGrid({ sheet }: { sheet: Sheet }) {
             </div>
           );
         })}
+      {dirty && (
+        <div className="selectionBar">
+          {review && (
+            <div
+              className="selectionList"
+              role="group"
+              aria-label="저장 전 확인"
+            >
+              {pending.map(([id, b]) => (
+                <button key={id} onClick={() => jumpTo(Number(id))}>
+                  <b>{books[Number(id) - 1].name}</b>
+                  <span>
+                    {b.chapters.length
+                      ? chapterRanges(b.chapters)
+                      : "저장하려면 장을 선택하세요"}
+                  </span>
+                  {b.reflection.trim() && (
+                    <PenLine size={15} aria-label="묵상 작성함" />
+                  )}
+                  <ChevronRight size={16} />
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="selectionActions">
+            <button
+              className="reviewSelection"
+              title="선택한 장 확인"
+              aria-expanded={review}
+              onClick={() => setReview(!review)}
+            >
+              <span aria-live="polite">
+                <b>{count ? count + "장 선택" : "장 선택 필요"}</b>
+                <small>
+                  {selections.length}권 · {date.slice(5).replace("-", ".")}
+                </small>
+              </span>
+              <ChevronUp size={17} />
+            </button>
+            <button className="link" disabled={busy} onClick={discard}>
+              초기화
+            </button>
+            <button
+              className="btn"
+              disabled={busy || locked || !count}
+              onClick={record}
+            >
+              <Check aria-hidden /> 한 번에 저장
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

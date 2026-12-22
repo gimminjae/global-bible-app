@@ -803,6 +803,88 @@ footer {
   color: white;
   border: none;
 }
+.chapter button[aria-pressed="true"] {
+  background: #e1f5ed;
+  color: var(--forest);
+  border: 2px solid var(--green);
+}
+.chapterCheck {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--green);
+  color: white;
+  stroke-width: 3;
+}
+.pendingCount {
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--forest);
+  background: var(--pale);
+  white-space: nowrap;
+}
+.selectionBar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 2;
+  max-width: 550px;
+  margin: 14px auto 0;
+  border-radius: 17px;
+  border: 1px solid #b7d8cd;
+  background: white;
+  box-shadow: 0 5px 28px #124e4624;
+  color: var(--forest);
+}
+.selectionActions,
+.reviewSelection,
+.selectionList button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.selectionActions {
+  padding: 10px 12px 10px 18px;
+  gap: 18px;
+}
+.reviewSelection {
+  flex: 1;
+  text-align: left;
+}
+.reviewSelection[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.reviewSelection small {
+  margin: 0;
+  font-size: 0.79rem;
+}
+.selectionActions .link {
+  color: var(--muted);
+}
+.selectionList {
+  max-height: 33dvh;
+  overflow: auto;
+  padding: 4px 16px 0;
+}
+.selectionList button {
+  width: 100%;
+  text-align: left;
+  font-size: 0.88rem;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.selectionList span {
+  flex: 1;
+}
+.selectionList b {
+  flex-shrink: 0;
+}
+html:has(.selectionBar) {
+  scroll-padding-bottom: 104px;
+}
 .chapter button:first-child:hover:not(:disabled) {
   box-shadow: 0 0 0 4px #abdacc;
 }
@@ -952,6 +1034,7 @@ dialog form {
 }
 .toast {
   position: fixed;
+  pointer-events: none;
   bottom: 30px;
   left: 50%;
   transform: translateX(-50%);
@@ -965,4 +1048,11 @@ dialog form {
   padding: 14px 20px;
   white-space: nowrap;
   z-index: 10;
+}
+body:has(.selectionBar) .toast {
+  top: 16px;
+  bottom: auto;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  white-space: normal;
 }

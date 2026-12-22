@@ -1,20 +1,20 @@
 import { provision } from "./provision";
 const {
-  MIGRATION_DATABASE_URL: url,
-  INITIAL_ADMIN_NAME: name,
-  INITIAL_ADMIN_PASSWORD: pw,
+  NEXT_PUBLIC_MIGRATION_DATABASE_URL: url,
+  NEXT_PUBLIC_INITIAL_ADMIN_NAME: name,
+  NEXT_PUBLIC_INITIAL_ADMIN_PASSWORD: pw,
 } = process.env;
 if (!url || !name?.trim() || !pw || pw.length < 12)
   throw Error(
     "관리용 DB 주소와 초기 관리자 이름, 12자 이상의 비밀번호를 설정하세요.",
   );
-const runtime = new URL(process.env.DATABASE_URL || "");
+const runtime = new URL(process.env.NEXT_PUBLIC_DATABASE_URL || "");
 if (
   runtime.username.split(".")[0] !== "youth_app" ||
   decodeURIComponent(runtime.password).length < 20
 )
   throw Error(
-    "DATABASE_URL에는 youth_app 전용 계정과 20자 이상의 암호를 사용하세요.",
+    "NEXT_PUBLIC_DATABASE_URL에는 youth_app 전용 계정과 20자 이상의 암호를 사용하세요.",
   );
 const owner = new URL(url);
 const project = (v: URL) =>

@@ -10,7 +10,7 @@ import { transaction, HttpError } from "../src/server/db";
 import { login, authenticate, changePassword } from "../src/server/auth";
 import { mutate, input } from "../src/server/commands";
 import { dashboard } from "../src/server/dashboard";
-import { today, currentYear } from "../src/domain/common";
+import { books, today, currentYear } from "../src/domain/common";
 
 test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검증한다", async (t) => {
   const pw = randomBytes(24).toString("hex"),
@@ -38,7 +38,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
   });
   const url = (role: string) =>
     "postgresql://" + role + ":" + pw + "@127.0.0.1:" + port + "/postgres";
-  process.env.DATABASE_URL = url("youth_app");
+  process.env.NEXT_PUBLIC_DATABASE_URL = url("youth_app");
   await provision(url("postgres"), "관리자", "reading1234", pw);
   const sign = async (name: string, password = "reading1234") => {
     const result = await transaction((db) => login(db, name, password, null));
@@ -239,6 +239,65 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       assert.equal(my(cleared).total, total);
     },
   );
+  await t.test(
+    "여러 권 저장은 전체 검증 후 한 번만 반영하고 묵상은 권별로 분리한다",
+    async () => {
+      const batch = {
+        type: "readBatch",
+        sheet: first,
+        date: today(),
+        selections: [
+          { book: 1, chapters: [7, 10, 7], reflection: "  창세기 묵상  " },
+          { book: 40, chapters: [7], reflection: "마태복음 묵상" },
+        ],
+      };
+      const cmd = (book: number, chapter: number) => ({
+        ...batch,
+        selections: [batch.selections[0], { book, chapters: [chapter] }],
+      });
+      const total = my(await get(plain)).total;
+      await assert.rejects(change(plain, cmd(40, 29)), denies(400));
+      await assert.rejects(change(plain, cmd(1, 8)), denies(400));
+      await assert.rejects(change(editor, batch, "대리 기록"), denies(403));
+      await assert.rejects(
+        change(plain, { ...batch, date: year - 1 + "-01-01" }),
+        denies(400),
+      );
+      assert.equal(my(await get(plain)).total, total);
+      const requestId = randomUUID();
+      const submit = () => change(plain, batch, undefined, requestId);
+      assert.deepEqual(await submit(), { added: 3 });
+      await submit();
+      const saved = await get(plain);
+      assert.equal(my(saved).total, total + 3);
+      const logs = saved.logs.slice(0, 2);
+      assert.equal(logs[0].detail.mutationId, logs[1].detail.mutationId);
+      for (const { book, reflection } of batch.selections) {
+        const log = logs.find((l) => l.detail.bookId === book)!;
+        assert.equal(log.reflection, reflection.trim());
+        assert.ok(!JSON.stringify(log.detail).includes("묵상"));
+      }
+      const proxy = await get(editor, "member=" + member);
+      assert.ok(!JSON.stringify(proxy).includes("묵상"));
+      const entries = saved.entries.filter((e) => e.reflection);
+      assert.equal(entries.length, 3);
+      for (const e of entries.filter((e) => e.book_id === 1))
+        await change(plain, { type: "void", entry: e.id });
+      const after = await get(plain);
+      assert.equal(
+        after.logs.find((l) => l.detail.bookId === 1)?.reflection,
+        null,
+      );
+      assert.equal(
+        after.logs.find((l) => l.detail.bookId === 40)?.reflection,
+        "마태복음 묵상",
+      );
+      await change(plain, {
+        type: "void",
+        entry: entries.find((e) => e.book_id === 40)!.id,
+      });
+    },
+  );
   await t.test("연도 재개설, 마감 권한 및 관리자 정정", async () => {
     const closed = { type: "year", year, closed: true };
     await change(admin, closed, "마감");
@@ -308,4 +367,24 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     assert.equal(my(result).count, 1189);
     assert.ok(result.sheets.every((s) => s.rounds === 0));
   });
+  await t.test(
+    "한 요청으로 66권 1,189장과 각 권의 묵상을 저장한다",
+    async () => {
+      const sheet = (await get(other)).sheets[0].id;
+      const reading = {
+        type: "readBatch",
+        sheet,
+        date: today(),
+        selections: books.map((b) => ({
+          book: b.id,
+          chapters: Array.from({ length: b.size }, (_, i) => i + 1),
+          reflection: b.name.padEnd(2000, "가"),
+        })),
+      };
+      assert.deepEqual(await change(other, reading), { added: 1189 });
+      const saved = await get(other, "sheet=" + sheet);
+      assert.equal(saved.sheet?.rounds, 1);
+      assert.equal(saved.logs.filter((l) => l.reflection).length, 66);
+    },
+  );
 });

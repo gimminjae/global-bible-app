@@ -12,7 +12,9 @@ import { tmpdir } from "node:os";
 import S3rver from "s3rver";
 import { spawn } from "node:child_process";
 import { provision } from "./provision";
+import { startTestEdge } from "../tests/start-edge";
 const test = process.argv.includes("--test");
+const useEdge = test && process.argv.includes("--edge");
 const root = test
   ? mkdtempSync(resolve(tmpdir(), "guri-browser-"))
   : resolve(".local");
@@ -47,6 +49,8 @@ const s3 = new S3rver({
       configs: [
         "<CORSConfiguration><CORSRule><AllowedOrigin>" +
           origin +
+          "</AllowedOrigin><AllowedOrigin>" +
+          origin.replace("127.0.0.1", "localhost") +
           "</AllowedOrigin><AllowedMethod>PUT</AllowedMethod><AllowedHeader>*</AllowedHeader></CORSRule></CORSConfiguration>",
       ],
     },
@@ -54,6 +58,7 @@ const s3 = new S3rver({
 });
 if (!existsSync(root + "/pg/PG_VERSION")) await pg.initialise();
 await pg.start();
+let edge: Awaited<ReturnType<typeof startTestEdge>> | undefined;
 try {
   const url = (user: string) =>
     "postgresql://" +
@@ -64,6 +69,7 @@ try {
     port +
     "/postgres";
   await provision(url("postgres"), "김민재", "reading1234", password);
+  if (useEdge) edge = await startTestEdge(url("postgres"));
   await s3.run();
   const child = spawn(
     process.execPath,
@@ -79,14 +85,17 @@ try {
       stdio: "inherit",
       env: {
         ...process.env,
-        DATABASE_URL: url("youth_app"),
-        APP_ORIGIN: origin,
-        LOCAL_DEMO: "1",
-        AWS_REGION: "us-east-1",
-        AWS_S3_BUCKET_NAME: bucket,
-        AWS_ACCESS_KEY_ID: "S3RVER",
-        AWS_SECRET_ACCESS_KEY: "S3RVER",
-        AWS_ENDPOINT_URL_S3: "http://127.0.0.1:" + (test ? 4580 : 4579),
+        NEXT_PUBLIC_DATABASE_URL: edge ? "" : url("youth_app"),
+        NEXT_PUBLIC_SUPABASE_URL: edge?.url ?? "",
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: edge?.key ?? "",
+        NEXT_PUBLIC_APP_ORIGIN: origin,
+        NEXT_PUBLIC_LOCAL_DEMO: "1",
+        NEXT_PUBLIC_AWS_REGION: "us-east-1",
+        NEXT_PUBLIC_AWS_S3_BUCKET_NAME: bucket,
+        NEXT_PUBLIC_AWS_ACCESS_KEY_ID: "S3RVER",
+        NEXT_PUBLIC_AWS_SECRET_ACCESS_KEY: "S3RVER",
+        NEXT_PUBLIC_AWS_ENDPOINT_URL_S3:
+          "http://127.0.0.1:" + (test ? 4580 : 4579),
       },
     },
   );
@@ -94,6 +103,7 @@ try {
     process.on(signal, () => child.kill(signal));
   await new Promise<void>((res) => child.on("exit", () => res()));
 } finally {
+  await edge?.close();
   await s3.close().catch(() => {});
   await pg.stop();
 }

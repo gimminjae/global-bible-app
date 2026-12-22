@@ -9,3 +9,4 @@ next-env.d.ts
 .DS_Store
 .vercel/
 supabase/.temp/
+supabase/functions/youth-api/index.js

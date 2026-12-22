@@ -74,6 +74,17 @@ export default function App({
     [toast, notify] = useState("");
   const sequence = useRef(0),
     lock = useRef(false);
+  const hasDraft = useRef(false);
+  const activeUrl = useRef("");
+  const canLeave = useCallback(
+    () =>
+      !hasDraft.current ||
+      (!lock.current &&
+        window.confirm(
+          "저장하지 않은 장 선택과 묵상이 있습니다. 변경 내용을 버리고 이동할까요?",
+        )),
+    [],
+  );
   const reset = useCallback((m = "login") => {
     sequence.current++;
     set(null);
@@ -89,6 +100,7 @@ export default function App({
       try {
         const d = await api<Dashboard>("state" + url(v).slice(v.path.length));
         if (n !== sequence.current) return;
+        activeUrl.current = location.href;
         set(d);
         setView(v);
         setMode("app");
@@ -107,6 +119,7 @@ export default function App({
     [reset],
   );
   const go = (path: string, opts: Partial<View> = {}) => {
+    if (!canLeave()) return;
     const v = { year: data?.year, ...opts, path };
     window.history.pushState(null, "", url(v));
     open(null);
@@ -116,6 +129,10 @@ export default function App({
   const reload = () => refresh(readView());
   useEffect(() => {
     function pop() {
+      if (!canLeave()) {
+        history.pushState(null, "", activeUrl.current);
+        return;
+      }
       open(null);
       const v = readView();
       if (v.path === "/login") {
@@ -130,7 +147,7 @@ export default function App({
       sequence.current++;
       window.removeEventListener("popstate", pop);
     };
-  }, [signedIn, refresh]);
+  }, [signedIn, refresh, canLeave]);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => notify(""), 2800);
@@ -139,7 +156,8 @@ export default function App({
   useEffect(() => {
     if (mode !== "app") return;
     const update = () => {
-      if (!document.hidden && !lock.current) void refresh(readView());
+      if (!document.hidden && !lock.current && !hasDraft.current)
+        void refresh(readView());
     };
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
@@ -159,8 +177,12 @@ export default function App({
       lock.current = false;
     }
   }
-  async function save(command: object, reason?: string) {
-    const payload = { command, reason, requestId: crypto.randomUUID() };
+  async function save(
+    command: object,
+    reason?: string,
+    requestId: string = crypto.randomUUID(),
+  ) {
+    const payload = { command, reason, requestId };
     const submit = () => api<{ id?: string }>("change", payload);
     let result;
     try {
@@ -314,7 +336,19 @@ export default function App({
   const nav = routes.filter(([p]) => p !== "/admin" || me.admin);
   return (
     <Context.Provider
-      value={{ data, view, go, reload, open, busy, notify, save, run, logout }}
+      value={{
+        data,
+        view,
+        hasDraft,
+        go,
+        reload,
+        open,
+        busy,
+        notify,
+        save,
+        run,
+        logout,
+      }}
     >
       <header>
         <div className="wrap top">

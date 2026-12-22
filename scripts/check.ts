@@ -1,14 +1,22 @@
 import { Client } from "pg";
-import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
-import { connection } from "../src/server/db";
+import { HeadBucketCommand } from "@aws-sdk/client-s3";
+import { createStorage } from "../src/server/s3";
+import { connection, HttpError } from "../src/server/db";
 import { books } from "../src/domain/common";
-const {
-  DATABASE_URL: db,
-  AWS_S3_BUCKET_NAME: Bucket,
-  AWS_REGION: region,
-} = process.env;
+import { callSupabase, supabaseConfig } from "../src/server/supabase";
+const db = process.env.NEXT_PUBLIC_DATABASE_URL;
 async function checkDB() {
-  if (!db) throw Error("DATABASE_URL");
+  const config = supabaseConfig();
+  if (config) {
+    const data = (await callSupabase(config, { action: "health" })) as {
+      ready?: boolean;
+    };
+    if (data?.ready !== true) throw Error("Supabase 연결을 확인해 주세요.");
+    return;
+  }
+  if (process.argv.includes("--database-only"))
+    throw new HttpError(503, "Supabase URL과 공개 키를 설정해 주세요.");
+  if (!db) throw Error("NEXT_PUBLIC_DATABASE_URL");
   const c = new Client(connection(db));
   await c.connect();
   try {
@@ -31,25 +39,28 @@ async function checkDB() {
   }
 }
 async function checkStorage() {
-  if (!Bucket || !region) throw Error("AWS_S3_BUCKET_NAME, AWS_REGION");
-  const client = new S3Client({
-    region,
-    forcePathStyle: !!process.env.AWS_ENDPOINT_URL_S3,
-    maxAttempts: 1,
-  });
+  const { Bucket, client } = createStorage(process.env, 1);
   try {
     await client.send(new HeadBucketCommand({ Bucket }));
   } finally {
     client.destroy();
   }
 }
-const result = await Promise.allSettled([checkDB(), checkStorage()]);
+const result = await Promise.allSettled(
+  process.argv.includes("--database-only")
+    ? [checkDB()]
+    : [checkDB(), checkStorage()],
+);
 for (const [i, r] of result.entries()) {
   console.log(
-    i ? "S3 버킷 확인" : "PostgreSQL 권한과 성경 목록 확인",
+    i ? "S3 버킷 확인" : "DB 연결과 성경 목록 확인",
     r.status === "fulfilled"
       ? "성공"
-      : "실패 (" + (r.reason?.code || r.reason?.name || "설정 확인") + ")",
+      : "실패 (" +
+          (r.reason instanceof HttpError
+            ? r.reason.message
+            : r.reason?.code || r.reason?.name || "설정 확인") +
+          ")",
   );
   if (r.status === "rejected") process.exitCode = 1;
 }
