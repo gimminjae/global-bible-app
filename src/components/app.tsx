@@ -26,6 +26,7 @@ import {
   type View,
   type ModalData,
 } from "./ui";
+import { ScreenCache, screenRequest } from "./screen-cache";
 import { Home, Ranking, Departments } from "./overview";
 import { Reading } from "./reading";
 import { Admin, Profile } from "./admin";
@@ -73,6 +74,10 @@ export default function App({
     [error, fail] = useState(""),
     [modal, open] = useState<ModalData | null>(null),
     [toast, notify] = useState("");
+  const [cache] = useState(() => new ScreenCache());
+  const [pending, setPending] = useState<View | null>(null);
+  const controller = useRef<AbortController | null>(null);
+  const channel = useRef<BroadcastChannel | null>(null);
   const sequence = useRef(0),
     lock = useRef(false);
   const hasDraft = useRef<{ owner: string; year: number; me: string } | null>(
@@ -81,8 +86,8 @@ export default function App({
   const activeUrl = useRef("");
   const canLeave = useCallback((v: View) => {
     const draft = hasDraft.current;
+    if (lock.current && draft) return false;
     if (!draft) return true;
-    if (lock.current) return false;
     if (
       v.path === "/reading" &&
       (v.member || draft.me) === draft.owner &&
@@ -93,39 +98,73 @@ export default function App({
       "저장하지 않은 읽기표 변경 사항이 있습니다. 모두 버리고 이동할까요?",
     );
   }, []);
-  const reset = useCallback((m = "login") => {
-    sequence.current++;
-    set(null);
-    open(null);
-    setMode(m);
-    fail("");
-    notify("");
-    window.history.replaceState(null, "", "/login");
-  }, []);
+  const reset = useCallback(
+    (m = "login") => {
+      sequence.current++;
+      controller.current?.abort();
+      setPending(null);
+      cache.clear();
+      set(null);
+      open(null);
+      setMode(m);
+      fail("");
+      notify("");
+      window.history.replaceState(null, "", "/login");
+    },
+    [cache],
+  );
+  const display = useCallback(
+    (v: View, d: Dashboard, remember = true) => {
+      if (remember) cache.remember(v, d);
+      else cache.current = d;
+      activeUrl.current = location.href;
+      set(d);
+      setView(v);
+      setPending(null);
+      setMode("app");
+      fail("");
+    },
+    [cache],
+  );
   const refresh = useCallback(
-    async (v: View) => {
+    async (
+      v: View,
+      mode: "navigate" | "reload" | "background" = "navigate",
+    ) => {
       const n = ++sequence.current;
+      controller.current?.abort();
+      const hit = mode === "reload" ? undefined : cache.get(v);
+      if (hit) {
+        if (mode === "navigate") display(v, hit, false);
+        return;
+      }
+      const request = new AbortController();
+      controller.current = request;
+      if (mode === "navigate") setPending(v);
       try {
-        const d = await api<Dashboard>("state" + url(v).slice(v.path.length));
+        const d = await api<Dashboard>(
+          screenRequest(v, cache.current),
+          undefined,
+          request.signal,
+        );
         if (n !== sequence.current) return;
-        activeUrl.current = location.href;
-        set(d);
-        setView(v);
-        setMode("app");
-        fail("");
+        display(v, d);
       } catch (e) {
         if (n !== sequence.current) return;
+        setPending(null);
         if (e instanceof Problem && [401, 428].includes(e.status)) {
           reset(e.status === 401 ? "login" : "password");
           return;
         }
-        if (hasDraft.current) history.replaceState(null, "", activeUrl.current);
+        if (cache.current) history.replaceState(null, "", activeUrl.current);
         else setMode("error");
         fail(message(e));
         open(null);
+      } finally {
+        if (controller.current === request) controller.current = null;
       }
     },
-    [reset],
+    [cache, display, reset],
   );
   const go = (path: string, opts: Partial<View> = {}) => {
     const v = { year: data?.year, ...opts, path };
@@ -144,13 +183,31 @@ export default function App({
       (v.member || data.me.id) === data.owner.id
     ) {
       sequence.current++;
+      controller.current?.abort();
+      setPending(null);
       activeUrl.current = location.href;
       setView(v);
       return;
     }
     void refresh(v);
   };
-  const reload = () => refresh(readView());
+  const reload = () => {
+    cache.invalidate();
+    return refresh(readView(), "reload");
+  };
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const bus = new BroadcastChannel("guri-session");
+    channel.current = bus;
+    bus.onmessage = (event) => {
+      cache.invalidate();
+      if (event.data === "session" && cache.current) reset();
+    };
+    return () => {
+      channel.current = null;
+      bus.close();
+    };
+  }, [cache, reset]);
   useEffect(() => {
     function pop() {
       const v = readView();
@@ -169,6 +226,7 @@ export default function App({
     window.addEventListener("popstate", pop);
     return () => {
       sequence.current++;
+      controller.current?.abort();
       window.removeEventListener("popstate", pop);
     };
   }, [signedIn, refresh, canLeave]);
@@ -180,12 +238,18 @@ export default function App({
   useEffect(() => {
     if (mode !== "app") return;
     const update = () => {
-      if (!document.hidden && !lock.current && !hasDraft.current)
-        void refresh(readView());
+      if (
+        !document.hidden &&
+        !lock.current &&
+        !hasDraft.current &&
+        !pending &&
+        !modal
+      )
+        void refresh(readView(), "background");
     };
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
-  }, [mode, refresh]);
+  }, [mode, refresh, pending, modal]);
   async function run(f: () => Promise<unknown>) {
     if (lock.current) return;
     lock.current = true;
@@ -208,7 +272,17 @@ export default function App({
     afterSave?: View,
   ) {
     const payload = { command, reason, requestId };
-    const submit = () => api<{ id?: string }>("change", payload);
+    const dest = afterSave ?? view;
+    const endpoint = screenRequest(dest, data, true);
+    const submit = () =>
+      api<{
+        result?: { id?: string };
+        state?: Dashboard;
+        home?: boolean;
+        signedOut?: boolean;
+      }>(endpoint, payload);
+    controller.current?.abort();
+    const generation = ++sequence.current;
     let result;
     try {
       result = await submit();
@@ -216,23 +290,40 @@ export default function App({
       if (e instanceof TypeError) result = await submit();
       else throw e;
     }
-    if (afterSave) history.replaceState(null, "", url(afterSave));
-    await reload();
+    channel.current?.postMessage("changed");
+    if (generation !== sequence.current) return result.result ?? {};
+    cache.invalidate();
+    if (result.signedOut) {
+      channel.current?.postMessage("session");
+      reset();
+      return {};
+    }
+    const next = result.home ? { path: "/" } : dest;
+    if (afterSave || result.home) history.replaceState(null, "", url(next));
+    if (result.state) display(next, result.state);
+    else await reload(); // Compatibility with the previous function during rollback.
     notify("저장했습니다.");
-    return result;
+    return result.result ?? {};
   }
   async function logout() {
     await api("logout", {});
+    channel.current?.postMessage("session");
     reset();
   }
   async function login(name: string, password: string) {
-    const res = await api<{ mustChange: boolean }>("login", { name, password });
+    const res = await api<{ mustChange: boolean; state?: Dashboard }>(
+      "login?screen=home",
+      { name, password },
+    );
+    cache.clear();
+    channel.current?.postMessage("session");
     if (res.mustChange) {
       reset("password");
       return;
     }
     history.replaceState(null, "", "/");
-    await refresh({ path: "/" });
+    if (res.state) display({ path: "/" }, res.state);
+    else await refresh({ path: "/" });
   }
   if (mode === "loading")
     return (
@@ -386,7 +477,9 @@ export default function App({
               <button
                 key={path}
                 onClick={() => go(path)}
-                aria-current={path === view.path ? "page" : undefined}
+                aria-current={
+                  path === (pending ?? view).path ? "page" : undefined
+                }
               >
                 <Icon size={19} />
                 {label}
@@ -398,7 +491,7 @@ export default function App({
               <CalendarDays size={17} />
               <Select
                 aria-label="연도"
-                value={data.year}
+                value={pending?.year ?? data.year}
                 onChange={(e) =>
                   go(view.path, { year: Number(e.target.value) })
                 }
@@ -416,7 +509,27 @@ export default function App({
           </div>
         </div>
       </header>
+      {pending && (
+        <div className="wrap page pagePending" role="status">
+          <div className="between">
+            <strong>
+              {routes.find(([path]) => path === pending.path)?.[1] ?? "홈"}
+            </strong>
+            <span className="muted">불러오는 중</span>
+          </div>
+          <div aria-hidden="true" className="card pad">
+            <i />
+            <i />
+            <i />
+          </div>
+          <div aria-hidden="true" className="card pad">
+            <i />
+            <i />
+          </div>
+        </div>
+      )}
       <main
+        hidden={!!pending}
         className="wrap page"
         key={
           view.path === "/reading"

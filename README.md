@@ -36,6 +36,13 @@ npm run local
 - 관리 → 회원에서 표시 이름과 로그인 이름을 구분합니다. 동명이인은 로그인 이름만 다르게 지정합니다. 임시 비밀번호로 접속하면 먼저 비밀번호를 바꿉니다. 소속 변경 시 기존 임원 권한이 해제되므로 새 부서 임원 지정은 별도로 저장합니다.
 - 현재 소속을 바꿔도 연도별 집계 부서는 유지됩니다. 관리 → 회원 → 연간 집계에서 필요할 때만 변경합니다. 관리 → 연도에서 새로운 연도를 열면 해당 연도의 참여자와 기본 읽기표가 생깁니다.
 
+## 화면 조회와 집계
+
+- 로그인 응답에 홈이 포함됩니다. 각 화면은 `/api/home`, `/api/reading`, `/api/rankings`, `/api/departments`, `/api/profile`, `/api/admin`에서 필요한 데이터만 조회합니다. 이전 버전에서 열어 둔 화면은 기존 `/api/state`를 계속 사용할 수 있습니다.
+- 같은 로그인 안에서 최근 24개 화면을 30초 동안 메모리에 보관합니다. 회원, 연도, 대상 읽기표와 이력 페이지를 구분합니다. 저장하거나 로그아웃하면 캐시를 비웁니다. 하단의 시각을 누르면 즉시 다시 조회합니다.
+- `/api/change?screen=reading`은 저장과 같은 트랜잭션에서 최신 읽기표, 장별 횟수와 기록을 반환합니다. 응답 유실 시 동일한 요청 번호로 재시도할 수 있습니다. 요청 처리 결과를 기록하는 테이블에는 묵상이 포함된 화면 응답을 저장하지 않습니다.
+- `member_reading_totals`와 `department_reading_totals`에는 개인별·부서별 연간 집계가 저장됩니다. 기록 입력·취소·정정과 집계 부서 변경 시 트리거가 같은 트랜잭션에서 갱신합니다. 순위는 집계값으로 계산하며 묵상은 집계표에 포함되지 않습니다.
+
 ## 환경변수
 
 웹앱과 실행 스크립트에서 직접 설정하는 이름은 모두 `NEXT_PUBLIC_`으로 시작합니다. [예시 파일](.env.example)을 참고해 프로젝트 루트의 `.env` 또는 `.env.local`에 입력하세요. 기존 설정을 옮길 때는 접두사가 없는 이름에만 한 번 붙입니다. Supabase가 함수에 제공하는 `SUPABASE_DB_URL`, `SUPABASE_PUBLISHABLE_KEYS` 등 플랫폼 기본 변수 이름은 그대로 사용합니다.
@@ -53,7 +60,7 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 
 ### 이미 읽기표를 설치한 프로젝트
 
-프로젝트에 배포 권한이 있는 계정으로 로그인한 뒤 한 번 배포합니다. 아래 명령은 현재 설정된 Supabase URL에서 대상 프로젝트를 결정합니다.
+기존 설치에 집계표가 없다면 먼저 SQL Editor에서 [add-reading-totals.sql](supabase/sql-editor/add-reading-totals.sql)을 실행하세요. 원본 기록으로 연간 합계를 검산하며 불일치 시 전체 적용이 취소됩니다. 그다음 프로젝트에 배포 권한이 있는 계정으로 로그인한 뒤 함수를 배포합니다. 아래 명령은 현재 설정된 Supabase URL에서 대상 프로젝트를 결정합니다.
 
 ```sh
 npx supabase login
@@ -74,6 +81,7 @@ Next.js는 [공개 키를 apikey 헤더](https://supabase.com/docs/guides/functi
 | 대상 | 실행할 SQL | 성공 시 확인할 결과 |
 | --- | --- | --- |
 | 이 앱의 `youth.reading_events`가 이미 있는 DB | [add-reflections.sql](supabase/sql-editor/add-reflections.sql) | `reflection / text / YES`. 기존 기록을 유지하며 여러 번 실행할 수 있습니다. |
+| 기존 프로젝트에 개인·부서 집계표 추가 | [add-reading-totals.sql](supabase/sql-editor/add-reading-totals.sql) | 기존 회원과 기록을 유지하고 자동 갱신 및 합계 검증을 완료합니다. |
 | `youth` 스키마와 `youth_app` 역할이 없는 새 DB | [new-project.sql](supabase/sql-editor/new-project.sql) | `66 / 1189 / true`. 묵상 열이 포함됩니다. 아래 연결 설정 후 `npm run db:setup`으로 서버 계정에 암호를 설정하고 첫 관리자와 올해 읽기표를 만듭니다. |
 
 SQL 파일은 앱의 마이그레이션과 성경 목록에서 생성합니다. 소스가 바뀌면 `npm run db:sql`로 다시 만들 수 있습니다. SQL Editor에서 실행해도 Supabase CLI의 마이그레이션 이력에는 자동 등록되지 않으므로 같은 DB에 초기 SQL을 중복 실행하지 마세요.

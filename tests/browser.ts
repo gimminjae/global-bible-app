@@ -65,13 +65,53 @@ try {
     await heading("강도윤님, 반가워요!");
     await fits();
     assert.equal(await button("관리").count(), 0);
-    await button("내 읽기표").click();
-    await button("읽기표 추가").waitFor();
     const calls: string[] = [];
     p.on("request", (request) => {
       const path = new URL(request.url()).pathname;
-      if (path === "/api/change" || path === "/api/state") calls.push(path);
+      if (path.startsWith("/api/") && path !== "/api/photo") calls.push(path);
     });
+    let resume!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    await p.route(
+      "**/api/rankings*",
+      async (route) => {
+        await delayed;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    for (let pass = 0; pass < 5; pass++) {
+      await button("순위").click();
+      if (pass === 0) {
+        await p.locator(".pagePending").waitFor();
+        assert.equal(await button("순위").getAttribute("aria-current"), "page");
+        assert.equal(await button("읽기 기록하기").isVisible(), false);
+        await fits();
+        if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS)
+          await p.screenshot({ path: ".local/page-pending.png" });
+        resume();
+      }
+      await heading("읽기 순위");
+      await button("부서").click();
+      await heading("부서 현황");
+      await button("내 읽기표").click();
+      await button("읽기표 추가").waitFor();
+      await button("홈").click();
+      await heading("강도윤님, 반가워요!");
+    }
+    assert.deepEqual(calls, [
+      "/api/rankings",
+      "/api/departments",
+      "/api/reading",
+    ]);
+    console.log(
+      "메뉴 이동 20회, 최초 화면별 조회 3회, 재방문 조회 0회 및 대기 화면 확인",
+    );
+    calls.length = 0;
+    await button("내 읽기표").click();
+    await button("읽기표 추가").waitFor();
     await button("읽기표 추가").click();
     await p.locator("dialog input[name=name]").fill("저녁 묵상");
     await button("읽기표 추가하기").click();
@@ -135,7 +175,7 @@ try {
     assert.deepEqual(calls, []);
     await saveReading.click();
     await button("창세기 3장 1회").waitFor();
-    assert.deepEqual(calls, ["/api/change", "/api/state"]);
+    assert.deepEqual(calls, ["/api/change"]);
     assert.equal(await draft.inputValue(), "");
     assert.equal(await p.getByText(rangeNote, { exact: true }).count(), 3);
     assert.equal(await p.getByText(gospelNote, { exact: true }).count(), 2);
@@ -144,7 +184,7 @@ try {
       5,
     );
     console.log(
-      "번호 선택 · 해제 · 범위와 두 권 묵상 편집 중 요청 0회, 5장 저장 1회 · 조회 1회 확인",
+      "번호 선택 · 해제 · 범위와 두 권 묵상 편집 중 요청 0회, 5장 저장 1회 · 추가 조회 0회 확인",
     );
     await p.locator(".inlineDate input").fill(today());
     await button("창세기 4장 0회").click();
@@ -166,7 +206,7 @@ try {
     }
     // Simulate a lost response after a successful commit and a manual retry.
     await p.route(
-      "**/api/change",
+      "**/api/change*",
       async (route) => {
         assert.ok((await route.fetch()).ok());
         await route.fulfill({ status: 503, json: { error: "저장 응답 지연" } });
@@ -247,7 +287,7 @@ try {
     calls.length = 0;
     await saveReading.click();
     await p.locator(".selectionBar").waitFor({ state: "detached" });
-    assert.deepEqual(calls, ["/api/change", "/api/state"]);
+    assert.deepEqual(calls, ["/api/change"]);
     await p.getByText("다른 표 묵상", { exact: true }).waitFor();
     await row.getByText("수정한 저녁 묵상", { exact: false }).waitFor();
     console.log(
@@ -296,7 +336,7 @@ try {
     assert.deepEqual(calls, []);
     await saveReading.click();
     await p.locator(".selectionBar").waitFor({ state: "detached" });
-    assert.deepEqual(calls, ["/api/change", "/api/state"]);
+    assert.deepEqual(calls, ["/api/change"]);
     await isArchived(true);
     await button("홈").click();
     await button("읽기표 만들기").click();
@@ -317,7 +357,7 @@ try {
     await saveReading.click();
     await p.locator(".selectionBar").waitFor({ state: "detached" });
     await isArchived(false);
-    assert.deepEqual(calls, ["/api/change", "/api/state"]);
+    assert.deepEqual(calls, ["/api/change"]);
     console.log(
       "두 표 보관 · 복원 각각 일괄 저장 1회, 홈에서 새 표와 선택 장 초기화 시 쓰기 0회 확인",
     );
@@ -391,7 +431,7 @@ try {
     await button("저장").click();
     await button("창세기 5장 1회").waitFor();
     await button("창세기 7장 1회").waitFor();
-    assert.deepEqual(calls, ["/api/change", "/api/state"]);
+    assert.deepEqual(calls, ["/api/change"]);
     await button("읽기표 목록").click();
     await p.getByText("강도윤님의 변경 이력 보기").click();
     await p

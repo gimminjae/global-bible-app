@@ -70,8 +70,10 @@ export class Problem extends Error {
 export async function api<T = Record<string, never>>(
   action: string,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   const res = await fetch("/api/" + action, {
+    signal,
     method: body ? "POST" : "GET",
     headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,

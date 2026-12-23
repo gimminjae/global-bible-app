@@ -90,6 +90,8 @@ export type Audit = {
 };
 export type Dashboard = {
   ownerStats: Stats;
+  ownerIncluded: boolean;
+  firstSheetId: string | null;
   me: Member;
   year: number;
   years: { year: number; closed: boolean }[];

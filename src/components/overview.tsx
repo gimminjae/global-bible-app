@@ -53,7 +53,7 @@ export function Home() {
   const { data: d, go } = useApp();
   const mine = d.standings.find((m) => m.id === d.me.id);
   const team = d.teams.find((t) => t.id === mine?.group_id);
-  const first = d.sheets.find((s) => !s.archived);
+  const first = d.firstSheetId;
   const date = new Date(today() + "T12:00:00+09:00").toLocaleDateString(
     "ko-KR",
     { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul" },
@@ -88,7 +88,7 @@ export function Home() {
             className="btn"
             onClick={() =>
               first
-                ? go("/reading", { sheet: first.id })
+                ? go("/reading", { sheet: first })
                 : blocked
                   ? go("/reading")
                   : go("/reading", { draft: "new" })

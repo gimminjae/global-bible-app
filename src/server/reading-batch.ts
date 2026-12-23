@@ -31,21 +31,6 @@ export async function applyReadingBatch(
   reason?: string,
 ) {
   const { member, year, sheets } = batch;
-  const owner = await db.one<{
-    id: string;
-    department_id: string | null;
-    closed: boolean;
-  }>(
-    `select m.id,m.department_id,r.closed from members m
-     join member_reading_years p on p.member_id=m.id join reading_years r on r.year=p.year
-     where m.id=$1 and p.year=$2`,
-    [member, year],
-  );
-  allowOwner(me, owner);
-  check(!owner.closed || me.admin, "마감된 연도입니다.");
-  if (owner.closed || member !== me.id)
-    check(reason, "변경 사유를 입력해 주세요.", 400);
-
   const ids = sheets.map((s) => s.id);
   const changed = sheets.flatMap((s) => s.changes.map((e) => e.entry));
   check(
@@ -56,30 +41,45 @@ export async function applyReadingBatch(
   );
   const stale =
     "다른 곳에서 변경된 읽기표나 기록이 있습니다. 변경 내용을 확인해 주세요.";
-  // Match the lock order of older single-entry clients.
-  const entries = new Map(
-    changed.length
-      ? (
-          await db.all<StoredEntry>(
-            `select e.id,e.sheet_id,e.book_id,e.chapter,to_char(e.read_date,'YYYY-MM-DD') date,e.reflection
-     from reading_events e join reading_sheets s on s.id=e.sheet_id
-     where e.id=any($1::uuid[]) and s.member_id=$2 and s.year=$3 and e.voided_at is null
-     order by e.id for update of e`,
-            [changed, member, year],
-          )
-        ).map((e) => [e.id, e] as const)
-      : [],
+  // Lock existing events before their sheets, as older clients do. Only the
+  // owner or their editor may lock rows, even on a rejected request.
+  const owner = await db.one<{
+    id: string;
+    department_id: string | null;
+    closed: boolean;
+    events: StoredEntry[];
+    sheets: StoredSheet[];
+  }>(
+    `with target as materialized (
+       select m.id,m.department_id,r.closed,
+         (m.id=$5 or $6::boolean or ($7::boolean and m.department_id=$8)) allowed
+       from members m join member_reading_years p on p.member_id=m.id
+       join reading_years r on r.year=p.year where m.id=$1 and p.year=$2
+     ), entries as materialized (
+       select e.id,e.sheet_id,e.book_id,e.chapter,to_char(e.read_date,'YYYY-MM-DD') date,e.reflection
+       from reading_events e join reading_sheets s on s.id=e.sheet_id
+       where e.id=any($3::uuid[]) and s.member_id=$1 and s.year=$2 and e.voided_at is null
+         and (select allowed from target)
+       order by e.id for update of e
+     ), originals as (
+       select id,name,archived from reading_sheets
+       where id=any($4::uuid[]) and member_id=$1 and year=$2
+         and (select allowed from target) and (select count(*) from entries)=cardinality($3::uuid[])
+       order by id for update
+     )
+     select t.id,t.department_id,t.closed,
+       coalesce((select json_agg(e) from entries e),'[]') events,
+       coalesce((select json_agg(s) from originals s),'[]') sheets
+     from target t`,
+    [member, year, changed, ids, me.id, me.admin, me.editor, me.department_id],
   );
+  allowOwner(me, owner);
+  check(!owner.closed || me.admin, "마감된 연도입니다.");
+  if (owner.closed || member !== me.id)
+    check(reason, "변경 사유를 입력해 주세요.", 400);
+  const entries = new Map(owner.events.map((e) => [e.id, e]));
   check(entries.size === changed.length, stale, 409);
-  const originals = new Map(
-    (
-      await db.all<StoredSheet>(
-        `select id,name,archived from reading_sheets where id=any($1::uuid[]) and member_id=$2
-     and year=$3 order by id for update`,
-        [ids, member, year],
-      )
-    ).map((s) => [s.id, s]),
-  );
+  const originals = new Map(owner.sheets.map((s) => [s.id, s]));
   const creates: StoredSheet[] = [],
     edits: StoredSheet[] = [];
   const groups: Group[] = [];
@@ -201,35 +201,36 @@ export async function applyReadingBatch(
     }
   }
   // No writes until every target, date, book and editor has been validated.
-  if (creates.length)
-    await db.all(
-      `insert into reading_sheets(id,member_id,year,name,archived)
-     select id,$2,$3,name,archived from jsonb_to_recordset($1::jsonb) as s(id uuid,name text,archived boolean)`,
-      [JSON.stringify(creates), member, year],
-    );
-  if (edits.length)
-    await db.all(
-      `update reading_sheets s set name=b.name,archived=b.archived
-     from jsonb_to_recordset($1::jsonb) as b(id uuid,name text,archived boolean) where s.id=b.id`,
-      [JSON.stringify(edits)],
-    );
-  if (changed.length)
-    await db.all(
-      "update reading_events set voided_at=now(),voided_by=$1,reflection=null where id=any($2::uuid[])",
-      [me.id, changed],
-    );
-  if (groups.length)
-    await db.all(
-      `insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by,mutation_id,item_index,reflection)
-     select b.sheet,$2,b.book,n.chapter,b.date,$3,$4,b.offset_index+n.ord,b.reflection
-     from jsonb_to_recordset($1::jsonb) as b(sheet uuid,book int,chapters int[],date date,reflection text,offset_index int)
-     cross join lateral unnest(b.chapters) with ordinality n(chapter,ord)`,
-      [JSON.stringify(groups), year, me.id, mutationId],
-    );
   await db.all(
-    `insert into audit_logs(actor,target,department_id,action,reason,detail)
-     select $2,$3,$4,action,$5,detail from jsonb_to_recordset($1::jsonb) as l(action text,detail jsonb)`,
-    [JSON.stringify(logs), me.id, member, owner.department_id, reason],
+    `with created as (
+       insert into reading_sheets(id,member_id,year,name,archived)
+       select id,$1,$2,name,archived from jsonb_to_recordset($3::jsonb) as s(id uuid,name text,archived boolean)
+     ), edited as (
+       update reading_sheets s set name=b.name,archived=b.archived
+       from jsonb_to_recordset($4::jsonb) as b(id uuid,name text,archived boolean) where s.id=b.id
+     ), removed as (
+       update reading_events set voided_at=now(),voided_by=$5,reflection=null where id=any($6::uuid[])
+     ), added as (
+       insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by,mutation_id,item_index,reflection)
+       select b.sheet,$2,b.book,n.chapter,b.date,$5,$7,b.offset_index+n.ord,b.reflection
+       from jsonb_to_recordset($8::jsonb) as b(sheet uuid,book int,chapters int[],date date,reflection text,offset_index int)
+       cross join lateral unnest(b.chapters) with ordinality n(chapter,ord)
+     )
+     insert into audit_logs(actor,target,department_id,action,reason,detail)
+     select $5,$1,$9,action,$10,detail from jsonb_to_recordset($11::jsonb) as l(action text,detail jsonb)`,
+    [
+      member,
+      year,
+      JSON.stringify(creates),
+      JSON.stringify(edits),
+      me.id,
+      changed,
+      mutationId,
+      JSON.stringify(groups),
+      owner.department_id,
+      reason,
+      JSON.stringify(logs),
+    ],
   );
   return {
     added,

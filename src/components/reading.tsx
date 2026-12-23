@@ -586,7 +586,6 @@ export function Reading() {
   const { go, open, view, busy } = useApp();
   const editor = useReadingDraft();
   const { d, drafts } = editor;
-  const row = d.standings.find((m) => m.id === d.owner.id);
   const add = useNewSheet(editor);
   const prompted = useRef(false);
   useEffect(() => {
@@ -698,7 +697,7 @@ export function Reading() {
               <p className="muted mt-2">
                 총 {(sheet || d.ownerStats).total}장 ·{" "}
                 {(sheet || d.ownerStats).rounds}독
-                {!row ? " · 순위 집계 제외" : ""}
+                {!d.ownerIncluded ? " · 순위 집계 제외" : ""}
               </p>
             </div>
             <Progress row={sheet || d.ownerStats} />

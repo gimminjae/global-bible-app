@@ -1067,3 +1067,37 @@ body:has(.selectionBar) .toast {
   max-width: calc(100% - 32px);
   white-space: normal;
 }
+
+.pagePending strong {
+  font-size: 1.65rem;
+  color: var(--forest);
+}
+.pagePending .card {
+  margin-top: 20px;
+}
+.pagePending i {
+  display: block;
+  margin: 14px 0;
+  height: 16px;
+  border-radius: 8px;
+  background: linear-gradient(100deg, #e7efeb 30%, #f6faf8 50%, #e7efeb 70%);
+  background-size: 250% 100%;
+  animation: pageLoading 1.5s linear infinite;
+}
+.pagePending i:first-child {
+  width: 38%;
+  height: 24px;
+}
+.pagePending i:last-child {
+  width: 72%;
+}
+@keyframes pageLoading {
+  to {
+    background-position: -250% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pagePending i {
+    animation: none;
+  }
+}

@@ -10,6 +10,7 @@ import {
   type Action,
 } from "@/server/actions";
 import { callSupabase, supabaseConfig } from "@/server/supabase";
+import { screens, type Screen } from "@/server/dashboard";
 import { requestOrigin } from "@/server/origin";
 import { presign, processImage, removeKeys, photo } from "@/server/images";
 
@@ -23,11 +24,13 @@ function errorResponse(e: unknown) {
   const err = failure(e);
   return json({ error: err.message }, err.status);
 }
-function service(r: NextRequest) {
+function service(r: NextRequest, screen?: Screen) {
   const config = supabaseConfig();
   const session = r.cookies.get(cookie)?.value ?? "";
+  const params = new URLSearchParams(r.nextUrl.search);
+  if (screen) params.set("screen", screen);
   return (action: Action["action"], body?: unknown) => {
-    const request = { action, session, body, query: r.nextUrl.search };
+    const request = { action, session, body, query: params.toString() };
     return config
       ? callSupabase(config, request)
       : execute(
@@ -41,6 +44,8 @@ export async function GET(r: NextRequest, { params }: Context) {
   try {
     const { action } = await params;
     check(r.cookies.get(cookie)?.value, "로그인이 필요합니다.", 401);
+    const screen = screens.find((name) => name === action);
+    if (screen) return json(await service(r, screen)("state"));
     const call = service(r);
     if (action === "state") return json(await call("state"));
     if (action === "photo") {
@@ -92,12 +97,16 @@ export async function POST(r: NextRequest, { params }: Context) {
             error: z.string(),
             status: z.union([z.literal(401), z.literal(429)]),
           }),
-          z.object({ token: z.string().min(1), mustChange: z.boolean() }),
+          z.object({
+            token: z.string().min(1),
+            mustChange: z.boolean(),
+            state: z.unknown().optional(),
+          }),
         ])
         .parse(await call("login", body));
       if ("error" in result)
         return json({ error: result.error }, result.status);
-      const res = json({ mustChange: result.mustChange });
+      const res = json({ mustChange: result.mustChange, state: result.state });
       res.cookies.set(cookie, result.token, {
         path: "/",
         httpOnly: true,

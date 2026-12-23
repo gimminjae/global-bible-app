@@ -2,14 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
-import { mkdtempSync } from "node:fs";
+import { Client } from "pg";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import { provision } from "../scripts/provision";
 import { transaction, HttpError } from "../src/server/db";
 import { login, authenticate, changePassword } from "../src/server/auth";
 import { mutate, input } from "../src/server/commands";
-import { dashboard } from "../src/server/dashboard";
+import { dashboard, type Screen } from "../src/server/dashboard";
+import { execute } from "../src/server/actions";
 import { books, today, currentYear } from "../src/domain/common";
 
 test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검증한다", async (t) => {
@@ -442,6 +444,151 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       await assert.rejects(change(plain, proxy), denies(409));
     },
   );
+  await t.test(
+    "화면별 조회는 필요한 데이터만 반환하고 대리 입력과 관리자 권한을 재검사한다",
+    async () => {
+      const view = (token: string, scope: Screen, q = "") =>
+        transaction(
+          async (db) =>
+            dashboard(
+              db,
+              await authenticate(db, token),
+              new URLSearchParams(q),
+              scope,
+            ),
+          true,
+        );
+      const full = await get(plain);
+      const home = await view(plain, "home");
+      assert.deepEqual(home.standings, [my(full)]);
+      assert.equal(home.firstSheetId, full.sheets.find((s) => !s.archived)?.id);
+      assert.equal(home.entries.length, 4);
+      assert.equal(home.logs.length, 0);
+      const ranking = await view(plain, "rankings");
+      assert.deepEqual(ranking.standings, full.standings);
+      assert.deepEqual(ranking.teams, full.teams);
+      assert.deepEqual(
+        [ranking.sheets, ranking.entries, ranking.logs, ranking.members],
+        [[], [], [], []],
+      );
+      const reading = await view(plain, "reading", "sheet=" + first);
+      assert.deepEqual(reading.ownerStats, full.ownerStats);
+      assert.equal(
+        reading.standings.length + reading.teams.length + reading.logs.length,
+        0,
+      );
+      assert.ok(Object.keys(reading.counts).length);
+      const proxy = await view(editor, "reading", "member=" + member);
+      assert.ok(proxy.entries.every((e) => e.reflection === null));
+      assert.ok(proxy.logs.every((e) => e.reflection === null));
+      await assert.rejects(
+        view(other, "reading", "member=" + member),
+        denies(403),
+      );
+      await assert.rejects(view(plain, "admin"), denies(403));
+      const profile = await view(plain, "profile");
+      assert.deepEqual(profile.logs, full.logs);
+      assert.equal(profile.entries.length, 0);
+      const members = await view(admin, "admin");
+      assert.ok(members.members.length > 0);
+      assert.equal(members.logs.length + members.entries.length, 0);
+    },
+  );
+  await t.test(
+    "서로 다른 두 표의 동시 저장과 연간 집계 부서 이동 후 집계값이 일치한다",
+    async () => {
+      const original = await get(plain);
+      const write = (id: string) =>
+        change(plain, {
+          type: "readingBatch",
+          member,
+          year,
+          sheets: [
+            {
+              id,
+              additions: [{ book: 19, chapters: [150], date: today() }],
+              changes: [],
+            },
+          ],
+        });
+      await Promise.all([write(first), write(second)]);
+      const result = await get(plain);
+      assert.equal(result.ownerStats.total, original.ownerStats.total + 2);
+      assert.equal(result.ownerStats.count, original.ownerStats.count + 1);
+      assert.equal(dept(result).total, dept(original).total + 2);
+      const moved = (await get(other)).me.department_id;
+      const move = (department: string | null) =>
+        change(
+          admin,
+          {
+            type: "participation",
+            year,
+            id: member,
+            department,
+            included: true,
+          },
+          "연간 이동",
+        );
+      await move(moved);
+      const after = await get(plain);
+      assert.equal(
+        dept(after).count,
+        dept(result).count - result.ownerStats.count,
+      );
+      const target = (d: typeof after) => d.teams.find((t) => t.id === moved)!;
+      assert.equal(
+        target(after).count,
+        target(result).count + result.ownerStats.count,
+      );
+      await move(original.me.department_id);
+    },
+  );
+  await t.test(
+    "화면 조회 4회, 일괄 저장과 갱신은 총 8회의 DB 통신으로 끝난다",
+    async (t) => {
+      const watched = t.mock.method(Client.prototype, "query");
+      const query = "screen=reading&sheet=" + first;
+      const edge = url("youth_app");
+      const state = (await execute(
+        { action: "state", session: plain, query },
+        null,
+        edge,
+      )) as typeof before;
+      assert.equal(watched.mock.callCount(), 4);
+      watched.mock.resetCalls();
+      const request = {
+        action: "change" as const,
+        session: plain,
+        query,
+        body: {
+          requestId: randomUUID(),
+          command: {
+            type: "readingBatch",
+            year,
+            member,
+            sheets: [
+              {
+                id: first,
+                changes: [],
+                additions: [{ book: 19, chapters: [3, 4], date: today() }],
+              },
+            ],
+          },
+        },
+      };
+      const result = (await execute(request, null, edge)) as {
+        state: typeof before;
+      };
+      assert.equal(watched.mock.callCount(), 8);
+      assert.equal(result.state.ownerStats.total, state.ownerStats.total + 2);
+      assert.equal(result.state.counts["19-3"], 1);
+      const replay = (await execute(request, null, edge)) as typeof result;
+      assert.equal(
+        replay.state.ownerStats.total,
+        result.state.ownerStats.total,
+      );
+    },
+  );
   await t.test("이동 시 권한 회수, 과거 집계 유지 및 세션 폐기", async () => {
     const e = (await get(editor)).me;
     const edit = {
@@ -519,6 +666,33 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       const saved = await get(other, "sheet=" + sheet);
       assert.equal(saved.sheet?.rounds, 1);
       assert.equal(saved.logs.filter((l) => l.reflection).length, 66);
+    },
+  );
+  await t.test(
+    "기존 기록으로 집계표를 다시 채워도 개인 및 부서 순위, 묵상 이력이 같다",
+    async () => {
+      const before = await get(plain);
+      const db = new Client({ connectionString: url("postgres") });
+      await db.connect();
+      try {
+        // This cluster is isolated and freshly seeded for the current test run.
+        const sql = readFileSync(
+          "supabase/sql-editor/add-reading-totals.sql",
+          "utf8",
+        );
+        await db.query(
+          "truncate youth.member_reading_totals,youth.department_reading_totals",
+        );
+        await db.query(sql);
+        await db.query(sql);
+      } finally {
+        await db.end();
+      }
+      const after = await get(plain);
+      assert.deepEqual(after.teams, before.teams);
+      assert.deepEqual(after.standings, before.standings);
+      assert.deepEqual(after.entries, before.entries);
+      assert.deepEqual(after.logs, before.logs);
     },
   );
 });

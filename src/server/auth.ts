@@ -31,8 +31,9 @@ export async function login(
   ip: string | null,
 ) {
   const user = normalize(name);
-  await db.all("delete from sessions where expires_at <= now()");
-  await db.all("delete from login_attempts where expires_at <= now()");
+  await db.all(
+    "with expired as (delete from sessions where expires_at <= now()) delete from login_attempts where expires_at <= now()",
+  );
   const key = digest("user:" + user);
   for (const k of ip ? [key, digest("ip:" + ip)] : [key]) {
     const limit = await db.one<{ attempts: number }>(
@@ -56,11 +57,10 @@ export async function login(
       status: 401,
     } as const;
   const token = randomBytes(32).toString("base64url");
-  await db.all("insert into sessions values($1,$2,now()+interval '7 days')", [
-    digest(token),
-    u.id,
-  ]);
-  await db.all("delete from login_attempts where key=$1", [key]);
+  await db.all(
+    "with cleared as (delete from login_attempts where key=$3) insert into sessions values($1,$2,now()+interval '7 days')",
+    [digest(token), u.id, key],
+  );
   return { token, mustChange: u.must_change } as const;
 }
 export async function changePassword(

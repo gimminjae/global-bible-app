@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { authenticate, changePassword, login } from "./auth";
 import { input, mutate } from "./commands";
-import { dashboard } from "./dashboard";
+import { dashboard, screens } from "./dashboard";
 import { activate, pending, photoKey, reserve } from "./assets";
 import { check, digest, HttpError, transaction } from "./db";
 
@@ -50,6 +50,13 @@ export async function execute(
   const change = action === "change" ? input.parse(body) : null;
   const readOnly =
     action === "health" || action === "state" || action === "photo";
+  const exclusive =
+    action === "password" ||
+    (change && exclusiveCommands.includes(change.command.type));
+  const params = new URLSearchParams(query);
+  const screen = params.has("screen")
+    ? z.enum(screens).parse(params.get("screen"))
+    : undefined;
   return transaction(
     async (db) => {
       if (action === "health") {
@@ -60,23 +67,14 @@ export async function execute(
         }>(
           "select current_user as role,(select count(*)::int from bible_books) books,(select count(*)::int from bible_chapters) chapters",
         );
-        await db.all("select reflection from reading_events limit 0");
+        await db.all(`select e.reflection,t.rounds,d.participants
+          from reading_events e, member_reading_totals t, department_reading_totals d limit 0`);
         check(
           row.role === "youth_app" && row.books === 66 && row.chapters === 1189,
           "성경 목록과 DB 역할을 확인해 주세요.",
           503,
         );
         return { ready: true };
-      }
-      if (!readOnly) {
-        const exclusive =
-          action === "password" ||
-          (change && exclusiveCommands.includes(change.command.type));
-        await db.all(
-          exclusive
-            ? "select pg_advisory_xact_lock(734210)"
-            : "select pg_advisory_xact_lock_shared(734210)",
-        );
       }
       if (action === "login") {
         const v = z
@@ -86,7 +84,18 @@ export async function execute(
           })
           .parse(body);
         // Return failed logins normally so the transaction persists rate limits.
-        return login(db, v.name, v.password, ip);
+        const result = await login(db, v.name, v.password, ip);
+        if (screen !== "home" || !result.token || result.mustChange)
+          return result;
+        return {
+          ...result,
+          state: await dashboard(
+            db,
+            await authenticate(db, result.token),
+            new URLSearchParams(),
+            "home",
+          ),
+        };
       }
       if (action === "logout") {
         await db.all("delete from sessions where token_hash=$1", [
@@ -105,11 +114,25 @@ export async function execute(
         await changePassword(db, me, v.old, v.next);
         return {};
       }
-      const params = new URLSearchParams(query);
-      if (action === "state") return dashboard(db, me, params);
+      if (action === "state") return dashboard(db, me, params, screen);
       if (action === "photo")
         return photoKey(db, z.uuid().parse(params.get("id")));
-      if (change) return mutate(db, me, change);
+      if (change) {
+        const result = await mutate(db, me, change);
+        // Rebuild this view on retries too. Never put a private snapshot in
+        // mutation_requests or return an old snapshot under new permissions.
+        if (!screen) return result;
+        const edit = change.command;
+        const self = edit.type === "editMember" && edit.id === me.id;
+        if (self && !edit.active) return { result, signedOut: true };
+        const actor = self ? await authenticate(db, session) : me;
+        const home = screen === "admin" && !actor.admin;
+        return {
+          result,
+          home,
+          state: await dashboard(db, actor, params, home ? "home" : screen),
+        };
+      }
       if (action === "presign") {
         const v = z
           .object({
@@ -136,6 +159,7 @@ export async function execute(
     },
     readOnly,
     edgeUrl,
+    readOnly ? undefined : exclusive ? "exclusive" : "shared",
   );
 }
 

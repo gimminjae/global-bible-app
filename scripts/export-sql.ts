@@ -7,6 +7,7 @@ const migration = (name: string) =>
 const base = migration("20261221094823_youth_reading.sql");
 const reflections = migration("20261221103724_reading_reflections.sql");
 const edgeRole = migration("20261222131254_edge_runtime_role.sql");
+const totals = migration("20261223015000_reading_totals.sql");
 const literal = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 const catalog = books
   .map(({ id, code, name, size }) =>
@@ -55,6 +56,16 @@ where table_schema = 'youth' and table_name = 'reading_events'
 );
 
 write(
+  "add-reading-totals.sql",
+  `
+-- 기존 DB의 읽기 기록으로 연간 집계표를 채우고 자동 갱신합니다.
+begin;
+${totals}
+commit;
+`,
+);
+
+write(
   "new-project.sql",
   `
 -- 신규 프로젝트 전용. youth 스키마와 youth_app 역할이 없는 DB에서 한 번 실행하세요.
@@ -68,6 +79,8 @@ ${base}
 ${reflections}
 
 ${edgeRole}
+
+${totals}
 
 insert into youth.bible_books (id, code, name, size) values
   (${catalog});

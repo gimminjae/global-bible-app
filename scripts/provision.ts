@@ -36,6 +36,19 @@ export async function provision(
       ),
     );
     await db.query("set local search_path=youth,pg_catalog");
+    if (
+      !(
+        await db.query(
+          "select to_regclass('youth.member_reading_totals') as totals",
+        )
+      ).rows[0].totals
+    )
+      await db.query(
+        readFileSync(
+          "supabase/migrations/20261223015000_reading_totals.sql",
+          "utf8",
+        ),
+      );
     if (localPassword || runtimePassword) {
       const secret = localPassword ?? runtimePassword;
       const ddl = (

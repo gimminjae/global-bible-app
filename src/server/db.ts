@@ -66,6 +66,7 @@ export async function transaction<T>(
   work: (db: Db) => Promise<T>,
   readOnly = false,
   edgeUrl?: string,
+  lock?: "exclusive" | "shared",
 ) {
   const url = edgeUrl ?? serverEnv("NEXT_PUBLIC_DATABASE_URL");
   check(
@@ -82,11 +83,20 @@ export async function transaction<T>(
   const pool = globals.youthPool;
   const client = await pool.connect();
   try {
-    await client.query(
+    // Fixed statements only. Send setup in a single round trip, including the
+    // write lock that must precede authentication and permission checks.
+    const setup = [
       readOnly ? "begin isolation level repeatable read read only" : "begin",
-    );
-    if (edgeUrl) await client.query("set local role youth_app");
-    await client.query("set local search_path = youth, pg_catalog");
+    ];
+    if (edgeUrl) setup.push("set local role youth_app");
+    setup.push("set local search_path = youth, pg_catalog");
+    if (lock)
+      setup.push(
+        lock === "exclusive"
+          ? "select pg_advisory_xact_lock(734210)"
+          : "select pg_advisory_xact_lock_shared(734210)",
+      );
+    await client.query(setup.join(";"));
     const result = await work(new Db(client));
     await client.query("commit");
     return result;
