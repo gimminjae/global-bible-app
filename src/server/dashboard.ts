@@ -135,12 +135,15 @@ export async function dashboard(
       me.id,
     ],
   );
-  // A batch has one private note per book. Older, single-book logs have no bookId.
+  // A mixed batch can include the same book on several sheets and individual corrections.
+  // Old logs have no item range and retain the previous book filter.
   const logs = await db.all<Audit>(
     `select l.id,m.name actor,coalesce(t.name,d.name,'청년회') target,l.reason,l.action,l.detail,
  case when l.target=$7 and not $2 and l.detail ? 'mutationId' then
    (select e.reflection from reading_events e
     where e.mutation_id=(l.detail->>'mutationId')::uuid and e.voided_at is null
+      and e.item_index between coalesce((l.detail->>'firstItem')::int,0)
+        and coalesce((l.detail->>'lastItem')::int,2147483647)
       and (not (l.detail ? 'bookId') or e.book_id=(l.detail->>'bookId')::int)
     order by e.item_index limit 1)
  end as reflection,

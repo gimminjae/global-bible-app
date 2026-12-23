@@ -308,6 +308,140 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       await change(admin, { ...closed, closed: false }, "재개");
     assert.equal((await get(plain)).sheets.length, 2);
   });
+  await t.test(
+    "읽기표 생성·변경, 같은 장의 추가·정정·취소를 한 트랜잭션에서 처리한다",
+    async () => {
+      const sheet = (await get(plain)).sheets.find((s) => s.id === first)!;
+      const newId = randomUUID();
+      const firstDate = year + "-01-01";
+      const initial = (await get(plain, "sheet=" + first)).entries;
+      const [one, two] = initial;
+      const command = {
+        type: "readingBatch",
+        member,
+        year,
+        sheets: [
+          {
+            id: first,
+            settings: {
+              before: { name: sheet.name, archived: false },
+              name: "수정한 표",
+              archived: false,
+            },
+            additions: [
+              {
+                book: one.book_id,
+                chapters: [one.chapter, one.chapter],
+                date: today(),
+                reflection: "기존 표 묵상",
+              },
+            ],
+            changes: [
+              {
+                type: "correct",
+                entry: one.id,
+                date: firstDate,
+                reflection: "정정한 묵상",
+              },
+              { type: "void", entry: two.id },
+            ],
+          },
+          {
+            id: newId,
+            settings: { before: null, name: "신규 표", archived: false },
+            additions: [
+              {
+                book: one.book_id,
+                chapters: [one.chapter],
+                date: today(),
+                reflection: "새 표 묵상",
+              },
+            ],
+            changes: [],
+          },
+        ],
+      };
+      const malformed = {
+        ...command,
+        sheets: [
+          command.sheets[0],
+          {
+            ...command.sheets[1],
+            additions: [{ book: 1, chapters: [51], date: firstDate }],
+          },
+        ],
+      };
+      await assert.rejects(change(plain, malformed), denies(400));
+      await assert.rejects(change(editor, command), denies(400));
+      await assert.rejects(change(editor, command, "대리 저장"), denies(403));
+      await assert.rejects(change(other, command, "대리 저장"), denies(403));
+      const before = await get(plain, "sheet=" + first);
+      assert.deepEqual(before.entries, initial);
+      assert.equal(before.sheet?.name, sheet.name);
+      assert.ok(!before.sheets.some((s) => s.id === newId));
+      const requestId = randomUUID();
+      for (let i = 0; i < 2; i++)
+        assert.deepEqual(await change(plain, command, undefined, requestId), {
+          added: 2,
+          corrected: 1,
+          voided: 1,
+          created: 1,
+          edited: 1,
+        });
+      const saved = await get(plain);
+      assert.equal(saved.ownerStats.total, before.ownerStats.total + 1);
+      assert.equal(saved.sheets.find((s) => s.id === first)?.name, "수정한 표");
+      const recent = saved.logs.slice(0, 6);
+      for (const [action, name, note] of [
+        ["읽기 추가", "신규 표", "새 표 묵상"],
+        ["읽기 추가", "수정한 표", "기존 표 묵상"],
+        ["읽기 기록 수정", "수정한 표", "정정한 묵상"],
+      ]) {
+        const l = recent.find(
+          (l) => l.action === action && l.detail.sheet === name,
+        );
+        assert.equal(l?.reflection, note);
+        assert.ok(!JSON.stringify(l?.detail).includes(note));
+      }
+      assert.equal(
+        recent.find((l) => l.action === "읽기 취소")?.reflection,
+        null,
+      );
+      const corrected = saved.entries.find(
+        (e) => e.reflection === "정정한 묵상",
+      )!;
+      const proxy = {
+        type: "readingBatch",
+        member,
+        year,
+        sheets: [
+          {
+            id: first,
+            additions: [],
+            changes: [{ type: "correct", entry: corrected.id, date: today() }],
+          },
+        ],
+      };
+      await assert.rejects(
+        change(
+          editor,
+          { ...proxy, sheets: [{ ...proxy.sheets[0], id: second }] },
+          "부서 정정",
+        ),
+        denies(409),
+      );
+      await change(editor, proxy, "부서 정정");
+      assert.ok(
+        (await get(plain)).entries.some((e) => e.reflection === "정정한 묵상"),
+      );
+      assert.ok(
+        !JSON.stringify(await get(editor, "member=" + member)).includes(
+          "정정한 묵상",
+        ),
+      );
+      await assert.rejects(change(plain, proxy), denies(409));
+    },
+  );
   await t.test("이동 시 권한 회수, 과거 집계 유지 및 세션 폐기", async () => {
     const e = (await get(editor)).me;
     const edit = {

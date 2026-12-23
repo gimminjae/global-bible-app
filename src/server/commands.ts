@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Db, check, digest, normalize, passwordHash } from "./db";
 import { allowOwner, canEdit } from "./auth";
+import { applyReadingBatch } from "./reading-batch";
 import { books, type Member, REFLECTION_LIMIT, today } from "../domain/common";
 const id = z.uuid(),
   name = z.string().trim().min(1).max(60).transform(normalize),
@@ -13,9 +14,59 @@ const bookSelection = z.object({
   chapters: z.array(z.int().positive()).min(1).max(150),
   reflection,
 });
+const readingBatch = z
+  .object({
+    type: z.literal("readingBatch"),
+    member: id,
+    year,
+    sheets: z
+      .array(
+        z
+          .object({
+            id,
+            settings: z
+              .object({
+                name,
+                archived: z.boolean(),
+                // null denotes a new sheet with a client-generated UUID.
+                before: z
+                  .object({ name: z.string(), archived: z.boolean() })
+                  .nullable(),
+              })
+              .optional(),
+            additions: z
+              .array(bookSelection.extend({ date }))
+              .max(books.length),
+            changes: z
+              .array(
+                z.discriminatedUnion("type", [
+                  z
+                    .object({
+                      type: z.literal("correct"),
+                      entry: id,
+                      date,
+                      reflection,
+                    })
+                    .strict(),
+                  z.object({ type: z.literal("void"), entry: id }).strict(),
+                ]),
+              )
+              .max(5000),
+          })
+          .strict()
+          .refine(
+            (s) => !!s.settings || s.additions.length + s.changes.length > 0,
+          ),
+      )
+      .min(1)
+      .max(100),
+  })
+  .strict();
+export type ReadingBatch = z.infer<typeof readingBatch>;
 const details = { name, color: z.string().regex(/^#[0-9A-Fa-f]{6}$/) };
 const profile = { name, login: name, department: id.nullable() };
 const command = z.discriminatedUnion("type", [
+  readingBatch,
   z.object({ type: z.literal("sheet"), member: id, year, name }),
   z.object({
     type: z.literal("editSheet"),
@@ -103,6 +154,8 @@ async function handle(
   { command: c, reason }: Body,
   mid: string,
 ) {
+  if (c.type === "readingBatch")
+    return applyReadingBatch(db, me, c, mid, reason);
   const log = (
     action: string,
     detail: object,

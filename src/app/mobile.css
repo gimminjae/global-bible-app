@@ -364,8 +364,7 @@
     display: none;
   }
   .selectionBar {
-    margin-inline: -10px;
-    max-width: none;
+    width: 100%;
   }
   .selectionActions {
     padding: 8px 9px 8px 12px;

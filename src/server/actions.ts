@@ -7,6 +7,8 @@ import { check, digest, HttpError, transaction } from "./db";
 
 // Allow 66 book notes (2,000 characters each, including escaped JSON) in one save.
 export const BATCH_LIMIT = 1024 * 1024;
+export const isReadingBatch = (type: unknown) =>
+  type === "readBatch" || type === "readingBatch";
 
 export const requestSchema = z
   .object({

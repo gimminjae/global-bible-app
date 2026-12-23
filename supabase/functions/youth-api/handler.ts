@@ -1,5 +1,6 @@
 import {
   BATCH_LIMIT,
+  isReadingBatch,
   execute,
   failure,
   requestSchema,
@@ -58,7 +59,7 @@ Deno.serve(listen, async (req) => {
     check(
       raw.byteLength <= 65536 ||
         (dataIn?.action === "change" &&
-          dataIn?.body?.command?.type === "readBatch"),
+          isReadingBatch(dataIn?.body?.command?.type)),
       "요청이 너무 큽니다.",
       413,
     );

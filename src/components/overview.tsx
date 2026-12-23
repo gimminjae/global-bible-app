@@ -22,7 +22,6 @@ import {
   today,
 } from "@/domain/common";
 import { useApp, Title, Bar, Empty, Avatar, Select, Photo, Toggle } from "./ui";
-import { useNewSheet } from "./reading";
 const score = (t: Team) => percent(t.count, t.size * 1189);
 const readable = (n: number) => n.toLocaleString("ko-KR");
 export function Progress({ row }: { row?: Stats }) {
@@ -52,7 +51,6 @@ export function Progress({ row }: { row?: Stats }) {
 }
 export function Home() {
   const { data: d, go } = useApp();
-  const newSheet = useNewSheet();
   const mine = d.standings.find((m) => m.id === d.me.id);
   const team = d.teams.find((t) => t.id === mine?.group_id);
   const first = d.sheets.find((s) => !s.archived);
@@ -93,7 +91,7 @@ export function Home() {
                 ? go("/reading", { sheet: first.id })
                 : blocked
                   ? go("/reading")
-                  : newSheet()
+                  : go("/reading", { draft: "new" })
             }
           >
             <PenLine size={18} />

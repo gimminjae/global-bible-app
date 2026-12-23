@@ -22,6 +22,7 @@ export type View = {
   year?: number;
   member?: string;
   sheet?: string;
+  draft?: string;
   department?: string;
   page?: number;
   chapter?: number;
@@ -41,7 +42,7 @@ export type ModalData = {
 export type AppContext = {
   data: Dashboard;
   view: View;
-  hasDraft: React.RefObject<boolean>;
+  hasDraft: React.RefObject<{ owner: string; year: number; me: string } | null>;
   go: (path: string, opts?: Partial<View>) => void;
   reload: () => Promise<void>;
   open: (v: ModalData | null) => void;
@@ -51,6 +52,7 @@ export type AppContext = {
     command: object,
     reason?: string,
     requestId?: string,
+    afterSave?: View,
   ) => Promise<{ id?: string }>;
   run: (f: () => Promise<unknown>) => Promise<void>;
   logout: () => Promise<void>;

@@ -44,6 +44,7 @@ function readView(): View {
     year: Number(q.get("year")) || undefined,
     member: q.get("member") || undefined,
     sheet: q.get("sheet") || undefined,
+    draft: q.get("draft") || undefined,
     department: q.get("department") || undefined,
     book: Number(q.get("book")) || undefined,
     chapter: Number(q.get("chapter")) || undefined,
@@ -74,17 +75,24 @@ export default function App({
     [toast, notify] = useState("");
   const sequence = useRef(0),
     lock = useRef(false);
-  const hasDraft = useRef(false);
-  const activeUrl = useRef("");
-  const canLeave = useCallback(
-    () =>
-      !hasDraft.current ||
-      (!lock.current &&
-        window.confirm(
-          "저장하지 않은 장 선택과 묵상이 있습니다. 변경 내용을 버리고 이동할까요?",
-        )),
-    [],
+  const hasDraft = useRef<{ owner: string; year: number; me: string } | null>(
+    null,
   );
+  const activeUrl = useRef("");
+  const canLeave = useCallback((v: View) => {
+    const draft = hasDraft.current;
+    if (!draft) return true;
+    if (lock.current) return false;
+    if (
+      v.path === "/reading" &&
+      (v.member || draft.me) === draft.owner &&
+      v.year === draft.year
+    )
+      return true;
+    return window.confirm(
+      "저장하지 않은 읽기표 변경 사항이 있습니다. 모두 버리고 이동할까요?",
+    );
+  }, []);
   const reset = useCallback((m = "login") => {
     sequence.current++;
     set(null);
@@ -111,7 +119,8 @@ export default function App({
           reset(e.status === 401 ? "login" : "password");
           return;
         }
-        setMode("error");
+        if (hasDraft.current) history.replaceState(null, "", activeUrl.current);
+        else setMode("error");
         fail(message(e));
         open(null);
       }
@@ -119,22 +128,37 @@ export default function App({
     [reset],
   );
   const go = (path: string, opts: Partial<View> = {}) => {
-    if (!canLeave()) return;
     const v = { year: data?.year, ...opts, path };
+    if (!canLeave(v)) return;
     window.history.pushState(null, "", url(v));
     open(null);
     window.scrollTo(0, 0);
+    // A draft sheet has no server row. Opening one from its list needs no fetch.
+    if (
+      v.draft &&
+      path === "/reading" &&
+      view.path === path &&
+      !view.sheet &&
+      data &&
+      v.year === data.year &&
+      (v.member || data.me.id) === data.owner.id
+    ) {
+      sequence.current++;
+      activeUrl.current = location.href;
+      setView(v);
+      return;
+    }
     void refresh(v);
   };
   const reload = () => refresh(readView());
   useEffect(() => {
     function pop() {
-      if (!canLeave()) {
+      const v = readView();
+      if (!canLeave(v)) {
         history.pushState(null, "", activeUrl.current);
         return;
       }
       open(null);
-      const v = readView();
       if (v.path === "/login") {
         v.path = "/";
         history.replaceState(null, "", "/");
@@ -181,6 +205,7 @@ export default function App({
     command: object,
     reason?: string,
     requestId: string = crypto.randomUUID(),
+    afterSave?: View,
   ) {
     const payload = { command, reason, requestId };
     const submit = () => api<{ id?: string }>("change", payload);
@@ -191,6 +216,7 @@ export default function App({
       if (e instanceof TypeError) result = await submit();
       else throw e;
     }
+    if (afterSave) history.replaceState(null, "", url(afterSave));
     await reload();
     notify("저장했습니다.");
     return result;
@@ -392,14 +418,18 @@ export default function App({
       </header>
       <main
         className="wrap page"
-        key={[
-          view.path,
-          view.sheet,
-          view.department,
-          view.member,
-          view.chapter,
-          data.year,
-        ].join(":")}
+        key={
+          view.path === "/reading"
+            ? ["reading", data.me.id, data.owner.id, data.year].join(":")
+            : [
+                view.path,
+                view.sheet,
+                view.department,
+                view.member,
+                view.chapter,
+                data.year,
+              ].join(":")
+        }
       >
         {error && (
           <div className="alert between" role="alert">

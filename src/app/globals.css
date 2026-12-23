@@ -865,9 +865,20 @@ footer {
   color: var(--muted);
 }
 .selectionList {
-  max-height: 33dvh;
+  max-height: min(40dvh, 340px);
   overflow: auto;
   padding: 4px 16px 0;
+}
+.selectionList small {
+  padding: 9px 0 4px;
+  color: var(--muted);
+}
+.selectionList > div + div {
+  margin-top: 6px;
+}
+.selectionList button:hover {
+  color: var(--green);
+  background: #f4faf7;
 }
 .selectionList button {
   width: 100%;

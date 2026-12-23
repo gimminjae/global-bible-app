@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { serverEnv } from "@/server/env";
 import { z } from "zod";
 import { check, HttpError } from "@/server/db";
-import { BATCH_LIMIT, execute, failure, type Action } from "@/server/actions";
+import {
+  BATCH_LIMIT,
+  execute,
+  failure,
+  isReadingBatch,
+  type Action,
+} from "@/server/actions";
 import { callSupabase, supabaseConfig } from "@/server/supabase";
 import { requestOrigin } from "@/server/origin";
 import { presign, processImage, removeKeys, photo } from "@/server/images";
@@ -74,7 +80,7 @@ export async function POST(r: NextRequest, { params }: Context) {
     check(bytes <= limit, "요청이 너무 큽니다.", 413);
     const body = JSON.parse(raw);
     check(
-      bytes <= 32768 || body?.command?.type === "readBatch",
+      bytes <= 32768 || isReadingBatch(body?.command?.type),
       "요청이 너무 큽니다.",
       413,
     );
