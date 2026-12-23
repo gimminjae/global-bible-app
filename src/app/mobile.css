@@ -436,3 +436,46 @@
     min-height: 750px;
   }
 }
+
+/* On hosted pages, reserve the badge's tap area and use the remaining space
+   for the existing refresh control. No extra inset on unbranded pages. */
+@media (max-width: 900px) {
+  html:has(#nl-badge-frame) {
+    --nav-inset: max(64px, env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(75px + var(--nav-inset));
+  }
+  html:has(#nl-badge-frame):has(.selectionBar) {
+    scroll-padding-bottom: calc(165px + var(--nav-inset));
+  }
+  body:has(#nl-badge-frame) nav {
+    padding-bottom: calc(8px + var(--nav-inset));
+  }
+  body:has(#nl-badge-frame) .page {
+    padding-bottom: calc(100px + var(--nav-inset));
+  }
+  body:has(#nl-badge-frame) .selectionBar {
+    bottom: calc(75px + var(--nav-inset));
+  }
+  body:has(#nl-badge-frame) .toast {
+    bottom: calc(88px + var(--nav-inset));
+  }
+  body:has(#nl-badge-frame) footer button {
+    position: fixed;
+    z-index: 10;
+    left: 12px;
+    bottom: 12px;
+    min-height: 44px;
+    padding-inline: 4px;
+    max-width: calc(100vw - 218px);
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+}
+@media (min-width: 901px) {
+  body:has(#nl-badge-frame) .page {
+    padding-bottom: 84px;
+  }
+  body:has(#nl-badge-frame) .selectionBar {
+    bottom: 72px;
+  }
+}

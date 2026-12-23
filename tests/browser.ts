@@ -65,6 +65,36 @@ try {
     await heading("강도윤님, 반가워요!");
     await fits();
     assert.equal(await button("관리").count(), 0);
+    // The hosted site's badge intercepts taps in the bottom-right 202 x 64px.
+    await p.evaluate(() => {
+      const badge = document.createElement("iframe");
+      badge.id = "nl-badge-frame";
+      badge.style.cssText =
+        "position:fixed;bottom:0;right:0;width:202px;height:64px;z-index:99999";
+      document.body.append(badge);
+    });
+    for (const width of [320, 375, 390, 768, 900, 1280, 375]) {
+      await p.setViewportSize({ width, height: 812 });
+      assert.ok(
+        await p.evaluate(() =>
+          [...document.querySelectorAll("nav button,footer button")].every(
+            (el) => {
+              const b = el.getBoundingClientRect();
+              return (
+                b.top >= innerHeight ||
+                el.contains(
+                  document.elementFromPoint(
+                    b.left + b.width / 2,
+                    b.top + b.height / 2,
+                  ),
+                )
+              );
+            },
+          ),
+        ),
+        width + "px 메뉴와 새로고침 버튼을 가리는 영역이 있습니다.",
+      );
+    }
     const calls: string[] = [];
     p.on("request", (request) => {
       const path = new URL(request.url()).pathname;
@@ -112,6 +142,7 @@ try {
     calls.length = 0;
     await button("내 읽기표").click();
     await button("읽기표 추가").waitFor();
+    await p.locator("#nl-badge-frame").evaluate((el) => el.remove());
     await button("읽기표 추가").click();
     await p.locator("dialog input[name=name]").fill("저녁 묵상");
     await button("읽기표 추가하기").click();
