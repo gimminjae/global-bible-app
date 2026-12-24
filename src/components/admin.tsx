@@ -258,7 +258,7 @@ export function Admin() {
               </Toggle>
               <p className="muted">
                 소속 변경 시 임원 권한은 해제됩니다. 새 부서의 임원 지정은 소속
-                변경 후 가능합니다. 연간 집계 부서는 따로 관리합니다.
+                변경 후 가능합니다. 월별 집계 부서는 다음 달부터 바뀝니다.
               </p>
             </>
           ) : (
@@ -287,11 +287,11 @@ export function Admin() {
       content: (
         <>
           <label>
-            집계 부서
+            다음 달부터 적용할 집계 부서
             <DepartmentSelect all selected={m.group_id} />
           </label>
           <Toggle name="included" checked={!!m.included}>
-            개인 및 부서 순위에 포함
+            올해의 부서별 월간 합계에 포함
           </Toggle>
         </>
       ),

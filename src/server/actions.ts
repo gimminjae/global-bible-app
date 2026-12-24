@@ -8,7 +8,7 @@ import { check, digest, HttpError, transaction } from "./db";
 // Allow 66 book notes (2,000 characters each, including escaped JSON) in one save.
 export const BATCH_LIMIT = 1024 * 1024;
 export const isReadingBatch = (type: unknown) =>
-  type === "readBatch" || type === "readingBatch";
+  type === "plan" || type === "readBatch" || type === "readingBatch";
 
 export const requestSchema = z
   .object({
@@ -32,6 +32,8 @@ export const requestSchema = z
 export type Action = z.input<typeof requestSchema>;
 const image = z.object({ id: z.uuid() });
 const exclusiveCommands = [
+  "plan",
+  "inheritPlan",
   "department",
   "editMember",
   "reset",
@@ -68,7 +70,7 @@ export async function execute(
           "select current_user as role,(select count(*)::int from bible_books) books,(select count(*)::int from bible_chapters) chapters",
         );
         await db.all(`select e.reflection,t.rounds,d.participants
-          from reading_events e, member_reading_totals t, department_reading_totals d limit 0`);
+          from reading_events e, member_reading_totals t, department_reading_totals d,reading_plans p,monthly_readers r limit 0`);
         check(
           row.role === "youth_app" && row.books === 66 && row.chapters === 1189,
           "성경 목록과 DB 역할을 확인해 주세요.",
@@ -116,7 +118,7 @@ export async function execute(
       }
       if (action === "state") return dashboard(db, me, params, screen);
       if (action === "photo")
-        return photoKey(db, z.uuid().parse(params.get("id")));
+        return photoKey(db, me, z.uuid().parse(params.get("id")));
       if (change) {
         const result = await mutate(db, me, change);
         // Rebuild this view on retries too. Never put a private snapshot in

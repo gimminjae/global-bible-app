@@ -123,19 +123,16 @@ try {
           await p.screenshot({ path: ".local/page-pending.png" });
         resume();
       }
-      await heading("읽기 순위");
-      await button("부서").click();
-      await heading("부서 현황");
+      await heading("월별 부서 순위");
+      await button("계획").click();
+      await heading("읽기 계획");
+      assert.equal(await button("계획 편집").count(), 0);
       await button("내 읽기표").click();
       await button("읽기표 추가").waitFor();
       await button("홈").click();
       await heading("강도윤님, 반가워요!");
     }
-    assert.deepEqual(calls, [
-      "/api/rankings",
-      "/api/departments",
-      "/api/reading",
-    ]);
+    assert.deepEqual(calls, ["/api/rankings", "/api/plans", "/api/reading"]);
     console.log(
       "메뉴 이동 20회, 최초 화면별 조회 3회, 재방문 조회 0회 및 대기 화면 확인",
     );
@@ -180,7 +177,7 @@ try {
     await button("마태복음 5장 0회").click();
     await draft.fill(gospelNote);
     const firstDay = today().slice(0, 4) + "-01-01";
-    await p.locator(".inlineDate input").fill(firstDay);
+    await p.locator(".inlineDate:not(.dailyDate) input").fill(firstDay);
     await p.locator(".reviewSelection").click();
     await p.getByText("1–3장", { exact: true }).waitFor();
     await fits();
@@ -217,7 +214,7 @@ try {
     console.log(
       "번호 선택 · 해제 · 범위와 두 권 묵상 편집 중 요청 0회, 5장 저장 1회 · 추가 조회 0회 확인",
     );
-    await p.locator(".inlineDate input").fill(today());
+    await p.locator(".inlineDate:not(.dailyDate) input").fill(today());
     await button("창세기 4장 0회").click();
     await button("초기화").click();
     assert.equal(
@@ -406,7 +403,10 @@ try {
     });
     assert.equal(csrf.status(), 403);
     await button("순위").click();
-    await button("부서 순위").click();
+    await heading("월별 부서 순위");
+    assert.equal(await button("부서").count(), 0);
+    await p.getByLabel("조회 월").selectOption("1");
+    await p.getByText(/년 1월에 읽은/).waitFor();
     await fits();
     await button("내 정보").click();
     await p
@@ -440,7 +440,7 @@ try {
     await button("로그인").click();
     await button("부서").click();
     await p
-      .getByRole("button", { name: /소망부/ })
+      .getByRole("button", { name: /동행부/ })
       .first()
       .click();
     await button("강도윤").click();
@@ -450,28 +450,40 @@ try {
     await heading("장별 읽기표");
     assert.equal(await draft.count(), 0);
     calls.length = 0;
-    await button("날짜 수정").first().click();
-    await p.locator("dialog [name=date]").fill(firstDay);
-    await button("변경 목록에 추가").click();
-    await button("창세기 5장 0회").click();
-    await button("창세기 7장 0회").click();
-    assert.equal(await p.locator("dialog").count(), 0);
-    await saveReading.click();
-    assert.deepEqual(calls, []);
-    await p.locator("dialog [name=reason]").fill("읽기표 대리 기록 확인");
-    await button("저장").click();
-    await button("창세기 5장 1회").waitFor();
-    await button("창세기 7장 1회").waitFor();
-    assert.deepEqual(calls, ["/api/change"]);
-    await button("읽기표 목록").click();
-    await p.getByText("강도윤님의 변경 이력 보기").click();
-    await p
-      .getByText(/사유.*읽기표 대리 기록 확인/)
-      .first()
-      .waitFor();
+    assert.equal(await button("날짜 수정").count(), 0);
+    assert.equal(await button("설정").count(), 0);
+    assert.ok(await button("창세기 5장 0회").isDisabled());
+    await button("계획").click();
+    await heading("읽기 계획");
+    await p.getByLabel("연도", { exact: true }).selectOption("2027");
+    await heading("2027 청년회 성경 1독");
+    await p.getByLabel("계획 월").selectOption("1");
+    await p.getByText("창세기 1–3장", { exact: true }).waitFor();
+    await fits();
+    if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS)
+      await p.screenshot({ path: ".local/youth-plan.png" });
+    await button("1월 2일 편집").click();
+    await p.locator('dialog input[name="title"]').fill("동행부 함께 읽기");
+    await p.getByLabel("마지막 장").fill("2");
+    await fits();
+    if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS)
+      await p.screenshot({ path: ".local/youth-plan-edit.png" });
+    await button("계획 저장").click();
+    await heading("동행부 함께 읽기");
+    await p.getByText("창세기 1–2장", { exact: true }).waitFor();
+    await button("공통 계획으로 돌아가기").click();
+    await button("공통 계획 적용").click();
+    await heading("2027 청년회 성경 1독");
+    await button("홈").click();
+    await heading("이은혜님, 반가워요!");
+    await fits();
+    if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS)
+      await p.screenshot({ path: ".local/youth-home.png" });
     await button("내 정보").click();
     await button("로그아웃").click();
-    console.log("임원 로그인 → 부서 회원 대리 수정 → 사유 이력 확인");
+    console.log(
+      "임원은 부서원 열람만 가능, 2027년 부서 계획 편집과 공통 계획 복귀 확인",
+    );
     await button("예시 데이터로 둘러보기").click();
     await p.setViewportSize({ width: 1280, height: 800 });
     await button("관리").click();
@@ -494,6 +506,76 @@ try {
     );
     await p.getByText("화평부", { exact: true }).first().waitFor();
     await fits();
+    // Use a past year to exercise several plan dates without a fake system clock.
+    const previous = Number(today().slice(0, 4)) - 1;
+    const setup = async (command: object) => {
+      const r = await p.request.post(origin + "/api/change", {
+        headers: { Origin: origin },
+        data: { command, requestId: crypto.randomUUID() },
+      });
+      assert.equal(r.status(), 200);
+    };
+    await setup({ type: "year", year: previous, closed: false });
+    await setup({
+      type: "plan",
+      year: previous,
+      department: null,
+      title: "겨울 계획",
+      version: null,
+      days: {
+        [previous + "-01-31"]: [
+          { book: 1, start: 49, end: 50 },
+          { book: 2, start: 1, end: 2 },
+        ],
+        [previous + "-02-01"]: [{ book: 2, start: 3, end: 5 }],
+      },
+    });
+    await p.goto(origin + "/plans?year=" + previous);
+    await heading("겨울 계획");
+    await p.getByLabel("계획 월").selectOption("1");
+    await p.getByText("창세기 49–50장, 출애굽기 1–2장").click();
+    await heading("날짜별 계획");
+    await p.setViewportSize({ width: 375, height: 812 });
+    calls.length = 0;
+    await button("이날 분량 선택").click();
+    await p.locator(".daily textarea").first().fill("날짜별 묵상");
+    await button("다음 계획").click();
+    await p
+      .locator(".daily")
+      .getByRole("button", { name: "출애굽기 3장", exact: true })
+      .click();
+    await fits();
+    if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS)
+      await p.screenshot({ path: ".local/youth-reading.png" });
+    assert.deepEqual(calls, []);
+    await saveReading.click();
+    await p.locator(".selectionBar").waitFor({ state: "detached" });
+    assert.deepEqual(calls, ["/api/change"]);
+    await p.reload();
+    await heading("날짜별 계획");
+    await p.getByText(/4장 완료 · 0장 남음/).waitFor();
+    const january = await (
+      await p.request.get(origin + "/api/state?year=" + previous + "&month=1")
+    ).json();
+    assert.equal(january.monthly, 4);
+    assert.equal(january.ownerStats.count, 5);
+    assert.equal(
+      january.entries.filter(
+        (e: { reflection: string }) => e.reflection === "날짜별 묵상",
+      ).length,
+      2,
+    );
+    assert.equal(
+      (
+        await (
+          await p.request.get(
+            origin + "/api/state?year=" + previous + "&month=2",
+          )
+        ).json()
+      ).monthly,
+      1,
+    );
+    console.log("월 경계를 넘는 계획과 묵상 5장 일괄 저장 및 새로고침 확인");
     const account = await browser.newContext();
     try {
       const post = (action: string, data: object) =>

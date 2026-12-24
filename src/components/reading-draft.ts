@@ -14,7 +14,8 @@ type EntryDraft = {
 type SheetDraft = {
   settings?: Part["settings"];
   date: string;
-  books: Record<number, BookDraft>;
+  byDate: Record<string, Record<number, BookDraft>>;
+  planDate?: string;
   entries: Record<string, EntryDraft>;
 };
 type Drafts = Record<string, SheetDraft>;
@@ -30,8 +31,11 @@ export function useReadingDraft() {
   );
   const retry = useRef<{ payload: string; id: string } | null>(null);
   const blank: SheetDraft = {
-    date: [today(), year + "-12-31"].sort()[0],
-    books: {},
+    date:
+      view.day && data.plan?.days[view.day] && view.day <= today()
+        ? view.day
+        : [today(), year + "-12-31"].sort()[0],
+    byDate: {},
     entries: {},
   };
   function update(id: string, edit: (prev: SheetDraft) => SheetDraft) {
@@ -68,9 +72,43 @@ export function useReadingDraft() {
     sheets,
     entries: sheet && sheet.id !== data.sheet?.id ? [] : data.entries,
   };
-  const active = (sheet && drafts[sheet.id]) || blank;
+  const current = (sheet && drafts[sheet.id]) || blank;
+  const active = { ...current, books: current.byDate[current.date] ?? {} };
+  function chooseDate(date: string, planDate?: string) {
+    if (date === active.date && !planDate) return;
+    const occupied = (books: Record<number, BookDraft> = {}) =>
+      Object.values(books).some(
+        (b) => b.chapters.length || b.reflection.trim(),
+      );
+    const move = !planDate && occupied(active.books);
+    if (move && occupied(active.byDate[date])) {
+      notify(
+        "이미 선택한 장이 있는 날짜입니다. 변경 목록에서 해당 날짜를 열어 주세요.",
+      );
+      return;
+    }
+    update(sheet!.id, (p) => {
+      const byDate = { ...p.byDate };
+      if (move) {
+        byDate[date] = byDate[p.date];
+        delete byDate[p.date];
+      }
+      return { ...p, byDate, date, planDate: planDate ?? p.planDate };
+    });
+  }
 
-  function openSheet(id: string, book?: number, chapter?: number) {
+  function openSheet(
+    id: string,
+    book?: number,
+    chapter?: number,
+    date?: string,
+  ) {
+    if (date)
+      update(id, (p) => ({
+        ...p,
+        date,
+        planDate: data.plan?.days[date] ? date : p.planDate,
+      }));
     setReview(false);
     const isNew = drafts[id]?.settings?.before === null;
     if (book && !chapter) setJump({ sheet: id, book });
@@ -80,6 +118,8 @@ export function useReadingDraft() {
     }
     go("/reading", {
       member: owner.id,
+      month: view.month,
+      day: view.day,
       ...(isNew ? { draft: id } : { sheet: id }),
       book,
       chapter,
@@ -109,10 +149,16 @@ export function useReadingDraft() {
     });
   }
   function editBook(book: number, edit: (prev: BookDraft) => BookDraft) {
-    update(sheet!.id, (prev) => ({
-      ...prev,
-      books: { ...prev.books, [book]: edit(prev.books[book] ?? emptyBook) },
-    }));
+    update(sheet!.id, (prev) => {
+      const books = prev.byDate[prev.date] ?? {};
+      return {
+        ...prev,
+        byDate: {
+          ...prev.byDate,
+          [prev.date]: { ...books, [book]: edit(books[book] ?? emptyBook) },
+        },
+      };
+    });
   }
   function editEntry(
     original: Entry,
@@ -142,22 +188,23 @@ export function useReadingDraft() {
     other = 0,
     orphan = 0;
   for (const [id, part] of Object.entries(drafts)) {
-    const { settings, date, books, entries } = part;
+    const { settings, entries } = part;
     const additions: Part["additions"] = [];
-    for (const [book, { chapters, reflection }] of Object.entries(books)) {
-      if (!chapters.length) {
-        if (reflection.trim()) orphan++;
-        continue;
+    for (const [date, books] of Object.entries(part.byDate))
+      for (const [book, { chapters, reflection }] of Object.entries(books)) {
+        if (!chapters.length) {
+          if (reflection.trim()) orphan++;
+          continue;
+        }
+        count += chapters.length;
+        additions.push({
+          book: Number(book),
+          date,
+          chapters,
+          reflection:
+            me.id === owner.id ? reflection.trim() || undefined : undefined,
+        });
       }
-      count += chapters.length;
-      additions.push({
-        book: Number(book),
-        date,
-        chapters,
-        reflection:
-          me.id === owner.id ? reflection.trim() || undefined : undefined,
-      });
-    }
     const changes = Object.values(entries).map((e): Part["changes"][number] =>
       e.voided
         ? { type: "void", entry: e.original.id }
@@ -193,7 +240,9 @@ export function useReadingDraft() {
       (other ||
         orphan ||
         Object.values(drafts).some((p) =>
-          Object.values(p.books).some((b) => b.reflection.trim()),
+          Object.values(p.byDate).some((books) =>
+            Object.values(books).some((b) => b.reflection.trim()),
+          ),
         )) &&
       !window.confirm(
         "아직 저장하지 않은 모든 읽기표 변경 사항과 묵상을 지울까요?",
@@ -222,12 +271,19 @@ export function useReadingDraft() {
     // A book without a selected chapter still owns its note after the other changes commit.
     const remaining: Drafts = {};
     for (const [id, part] of Object.entries(drafts)) {
-      const books = Object.fromEntries(
-        Object.entries(part.books).filter(
+      const byDate: SheetDraft["byDate"] = {};
+      for (const [date, books] of Object.entries(part.byDate)) {
+        const kept = Object.entries(books).filter(
           ([, b]) => !b.chapters.length && b.reflection.trim(),
-        ),
-      );
-      remaining[id] = { date: part.date, books, entries: {} };
+        );
+        if (kept.length) byDate[date] = Object.fromEntries(kept);
+      }
+      remaining[id] = {
+        date: part.date,
+        planDate: part.planDate,
+        byDate,
+        entries: {},
+      };
     }
     setDrafts(remaining);
     setReview(!!orphan);
@@ -249,6 +305,7 @@ export function useReadingDraft() {
     create,
     configure,
     editBook,
+    chooseDate,
     editEntry,
     update,
     dirty,

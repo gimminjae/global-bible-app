@@ -10,9 +10,19 @@ export const canEdit = (me: Member, dept: string | null) =>
   me.admin || !!(dept && me.editor && me.department_id === dept);
 export function allowOwner(
   me: Member,
-  owner: { id: string; department_id: string | null },
+  owner: { id: string; department_id: string | null; active: boolean },
 ) {
-  check(me.id === owner.id || canEdit(me, owner.department_id));
+  check(
+    me.id === owner.id ||
+      me.admin ||
+      (owner.active && canEdit(me, owner.department_id)),
+  );
+}
+export function allowWrite(me: Member, owner: { id: string }) {
+  check(
+    me.id === owner.id || me.admin,
+    "다른 회원의 읽기표는 열람만 가능합니다.",
+  );
 }
 export async function authenticate(db: Db, token: string, changing = false) {
   const me = await db.first<Member>(

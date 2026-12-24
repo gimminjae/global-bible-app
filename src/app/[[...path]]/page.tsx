@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { serverEnv } from "@/server/env";
 import App from "@/components/app";
 export default async function Page() {
-  const session = (await cookies()).has("guri_session");
+  const session = (await cookies()).has("guri_youth_session");
   return (
     <App
       signedIn={session}

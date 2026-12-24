@@ -39,7 +39,8 @@ test("화면별 조회 키에 임시 표 ID를 포함하지 않으며 저장 후
   cache.remember(v, d);
   cache.remember(rank, d);
   assert.equal(screenRequest(v, d), "reading?year=2026&member=b");
-  assert.equal(cache.get({ ...v, draft: "temp" }), d);
+  assert.equal(cache.get({ ...v, draft: "temp" }), undefined);
+  assert.equal(cache.get({ ...rank, month: 5 }), undefined);
   assert.equal(cache.get({ ...rank, all: "teams" }), d);
   cache.invalidate();
   assert.equal(cache.get(v), undefined);

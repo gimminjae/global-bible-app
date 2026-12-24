@@ -20,6 +20,8 @@ import type { Dashboard } from "@/domain/common";
 export type View = {
   path: string;
   year?: number;
+  month?: number;
+  day?: string;
   member?: string;
   sheet?: string;
   draft?: string;

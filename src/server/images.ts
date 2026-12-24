@@ -64,13 +64,13 @@ export async function processImage(
 }
 export async function removeKeys(keys: string[]) {
   const { Bucket, client } = storage();
-  for (const Key of keys.filter((k) => k.startsWith("guri-youth-bible/")))
+  for (const Key of keys.filter((k) => k.startsWith("guri-youth-bible/youth/")))
     await client
       .send(new DeleteObjectCommand({ Bucket, Key }))
       .catch(() => console.warn("사진 정리 재시도 필요"));
 }
 export async function photo(key: string) {
-  check(key.startsWith("guri-youth-bible/"));
+  check(key.startsWith("guri-youth-bible/youth/"));
   const { Bucket, client } = storage();
   return getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key }), {
     expiresIn: 180,

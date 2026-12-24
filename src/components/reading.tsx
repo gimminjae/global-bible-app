@@ -41,9 +41,12 @@ import {
   Toggle,
   Reflection,
 } from "./ui";
+import { chaptersOf, nearestDay, passageText, shortDate } from "@/domain/plan";
 import { Progress } from "./overview";
 const closed = (d: Dashboard) =>
   !!d.years.find((y) => y.year === d.year)?.closed;
+const canWrite = (d: Dashboard) =>
+  d.me.admin || (d.me.id === d.owner.id && !closed(d));
 const needReason = (d: Dashboard) => closed(d) || d.me.id !== d.owner.id;
 function useNewSheet(editor: ReadingEditor) {
   const { data: d, open } = useApp();
@@ -221,7 +224,7 @@ function Entries({ editor }: { editor: ReadingEditor }) {
       {d.entries.slice(0, 50).map((entry) => {
         const sheet = d.sheets.find((s) => s.id === entry.sheet_id);
         const pending = drafts[entry.sheet_id]?.entries[entry.id];
-        const can = (!closed(d) || d.me.admin) && sheet && !sheet.archived;
+        const can = canWrite(d) && sheet && !sheet.archived;
         const current = pending ?? entry;
         return (
           <article key={entry.id} className="listrow flex-wrap">
@@ -308,6 +311,162 @@ function chapterRanges(chapters: number[]) {
   }
   return ranges.join(", ") + "장";
 }
+function DailyPlan({ editor }: { editor: ReadingEditor }) {
+  const { busy, view } = useApp();
+  const { d, active, editBook, chooseDate } = editor;
+  const days = d.plan?.days ?? {};
+  const dates = Object.keys(days).sort();
+  const now = today();
+  const date =
+    active.planDate ??
+    (view.day && days[view.day] ? view.day : nearestDay(days, now));
+  if (!date || !days[date]) return null;
+  const index = dates.indexOf(date);
+  const chapters = chaptersOf(days[date]);
+  const completed = new Set(d.completed);
+  const missing = chapters.filter((c) => !completed.has(c.key));
+  const picked = ({ book, chapter }: { book: number; chapter: number }) =>
+    !!active.books[book]?.chapters.includes(chapter);
+  const all = missing.every(picked);
+  const writable =
+    canWrite(d) && !d.sheet?.archived && active.date.startsWith(d.year + "-");
+  function toggle(items: typeof chapters) {
+    const remove = items.every(picked);
+    for (const book of new Set(items.map((c) => c.book))) {
+      const numbers = items
+        .filter((c) => c.book === book)
+        .map((c) => c.chapter);
+      editBook(book, (b) => ({
+        ...b,
+        chapters: remove
+          ? b.chapters.filter((ch) => !numbers.includes(ch))
+          : [...new Set([...b.chapters, ...numbers])].sort((a, b) => a - b),
+      }));
+    }
+  }
+  const select = (day: string) => chooseDate(day > now ? now : day, day);
+  return (
+    <section className="card pad mt-5 daily">
+      <div className="between gap-3 flex-wrap">
+        <h2>
+          <CalendarDays size={19} />
+          날짜별 계획
+        </h2>
+        <div className="flex gap-1 items-center">
+          <button
+            className="icon"
+            aria-label="이전 계획"
+            disabled={!index || busy}
+            onClick={() => select(dates[index - 1])}
+          >
+            <ChevronLeft />
+          </button>
+          <Select
+            aria-label="계획일"
+            disabled={busy}
+            value={date}
+            onChange={(e) => select(e.target.value)}
+          >
+            {dates.map((t) => (
+              <option key={t} value={t}>
+                {shortDate(t)}
+                {t === now ? " · 오늘" : ""}
+              </option>
+            ))}
+          </Select>
+          <button
+            className="icon"
+            aria-label="다음 계획"
+            disabled={index === dates.length - 1 || busy}
+            onClick={() => select(dates[index + 1])}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      </div>
+      <div className="between flex-wrap gap-3 mt-4">
+        <div>
+          <b>{passageText(days[date])}</b>
+          <small>
+            {chapters.length - missing.length}장 완료 · {missing.length}장 남음
+            · 전체 읽기표 기준
+          </small>
+        </div>
+        {writable && missing.length > 0 && (
+          <button
+            className="soft"
+            disabled={busy}
+            onClick={() => toggle(missing)}
+          >
+            {all
+              ? "분량 선택 해제"
+              : date === now
+                ? "오늘 분량 선택"
+                : "이날 분량 선택"}
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2 mt-4">
+        {chapters.map((c) => (
+          <button
+            key={c.key}
+            className="chip"
+            disabled={!writable || busy || completed.has(c.key)}
+            aria-pressed={picked(c)}
+            onClick={() => toggle([c])}
+          >
+            {(completed.has(c.key) || picked(c)) && <Check size={15} />}
+            {books[c.book - 1].name} {c.chapter}장
+            {completed.has(c.key) ? " 완료" : ""}
+          </button>
+        ))}
+      </div>
+      {writable ? (
+        <>
+          <div className="between gap-2 flex-wrap mt-4">
+            <label className="inlineDate dailyDate">
+              실제 읽은 날짜
+              <input
+                type="date"
+                disabled={busy}
+                value={active.date}
+                min={d.year + "-01-01"}
+                max={[now, d.year + "-12-31"].sort()[0]}
+                onChange={(e) => {
+                  if (e.target.value && e.target.validity.valid)
+                    chooseDate(e.target.value);
+                }}
+              />
+            </label>
+            <small>다른 계획일을 열어 여러 날짜를 함께 저장할 수 있어요.</small>
+          </div>
+          {d.owner.id === d.me.id &&
+            Array.from(new Set(chapters.filter(picked).map((c) => c.book))).map(
+              (book) => (
+                <div key={book} className="mt-4">
+                  <small className="mb-2">
+                    {shortDate(active.date)} · {books[book - 1].name}
+                  </small>
+                  <ReflectionField
+                    initial={active.books[book].reflection}
+                    onDraft={(reflection) =>
+                      editBook(book, (prev) => ({ ...prev, reflection }))
+                    }
+                  />
+                </div>
+              ),
+            )}
+        </>
+      ) : (
+        <small className="mt-4">
+          {d.year > Number(now.slice(0, 4))
+            ? "다음 연도 계획은 미리 볼 수 있습니다. 기록은 해당 연도부터 가능합니다."
+            : "읽기 전용입니다."}
+        </small>
+      )}
+    </section>
+  );
+}
 function ChapterGrid({
   sheet,
   editor,
@@ -329,7 +488,7 @@ function ChapterGrid({
     [nt, testament] = useState(initial > 39);
   const own = d.me.id === d.owner.id;
   function day(value: string) {
-    editor.update(sheet.id, (p) => ({ ...p, date: value }));
+    editor.chooseDate(value);
   }
   useEffect(() => {
     if (jump?.sheet !== sheet.id) return;
@@ -355,9 +514,7 @@ function ChapterGrid({
     );
   }
   const locked =
-    sheet.archived ||
-    (closed(d) && !d.me.admin) ||
-    date.slice(0, 4) !== String(d.year);
+    sheet.archived || !canWrite(d) || date.slice(0, 4) !== String(d.year);
   const times = (id: number, n: number) => d.counts[id + "-" + n] ?? 0;
   function range(book: number) {
     const b = books[book - 1];
@@ -475,8 +632,8 @@ function ChapterGrid({
           "읽기 전용입니다."
         ) : (
           <>
-            장 번호를 눌러 선택하거나 해제한 뒤 <b>한 번에 저장</b>을 눌러
-            주세요. {own && "묵상은 같은 책에서 선택한 장에 함께 저장됩니다. "}−
+            장 번호를 선택한 뒤 <b>한 번에 저장</b>을 눌러 주세요.{" "}
+            {own && "묵상은 같은 책에서 선택한 장에 함께 저장됩니다. "}−
             버튼으로 이전 기록을 확인할 수 있어요.
           </>
         )}
@@ -560,7 +717,12 @@ function ChapterGrid({
                             <button
                               onClick={() => history(b.id, n)}
                               aria-label={
-                                b.name + " " + n + "장 기록 확인 및 취소"
+                                b.name +
+                                " " +
+                                n +
+                                (locked
+                                  ? "장 기록 확인"
+                                  : "장 기록 확인 및 취소")
                               }
                             >
                               {locked ? (
@@ -589,12 +751,12 @@ export function Reading() {
   const add = useNewSheet(editor);
   const prompted = useRef(false);
   useEffect(() => {
-    if (view.draft === "new" && !prompted.current) {
+    if (canWrite(d) && view.draft === "new" && !prompted.current) {
       prompted.current = true;
       add();
     }
   }, [view.draft, add]);
-  const can = !closed(d) || d.me.admin;
+  const can = canWrite(d);
   const edit = (s: Sheet) =>
     open({
       title: "읽기표 설정",
@@ -619,7 +781,8 @@ export function Reading() {
         editor.configure(s, f.name.trim(), !!f.archived);
       },
     });
-  const showList = () => go("/reading", { member: d.owner.id });
+  const showList = () =>
+    go("/reading", { member: d.owner.id, month: view.month });
   const sheet = d.sheet;
   return (
     <>
@@ -662,10 +825,11 @@ export function Reading() {
       )}
       {d.owner.id !== d.me.id && (
         <p className="highlight mb-4">
-          {d.owner.name}님의 읽기표입니다. 변경 사유가 함께 기록됩니다.
+          {d.owner.name}님의 읽기표 · {d.month}월 {d.monthly}장 ·{" "}
+          {d.me.admin ? "변경 사유가 함께 기록됩니다." : "읽기 전용입니다."}
         </p>
       )}
-      {d.owner.id !== d.me.id && !sheet && (
+      {d.owner.id !== d.me.id && d.me.admin && !sheet && (
         <details className="mb-5">
           <summary className="link">{d.owner.name}님의 변경 이력 보기</summary>
           <Logs />
@@ -703,7 +867,10 @@ export function Reading() {
             <Progress row={sheet || d.ownerStats} />
           </section>
           {sheet ? (
-            <ChapterGrid key={sheet.id} sheet={sheet} editor={editor} />
+            <>
+              <DailyPlan editor={editor} />
+              <ChapterGrid key={sheet.id} sheet={sheet} editor={editor} />
+            </>
           ) : (
             <div className="cols">
               {d.sheets.map((s) => (
@@ -789,19 +956,22 @@ function ReadingBar({ editor }: { editor: ReadingEditor }) {
       book?: number;
       chapter?: number;
       note?: boolean;
+      date?: string;
     }[] = [];
-    for (const [key, b] of Object.entries(part.books)) {
-      if (!b.chapters.length && !b.reflection.trim()) continue;
-      const book = Number(key);
-      items.push({
-        title: books[book - 1].name,
-        label: b.chapters.length
-          ? chapterRanges(b.chapters)
-          : "장을 선택하면 묵상이 저장됩니다",
-        book,
-        note: !!b.reflection.trim(),
-      });
-    }
+    for (const [date, booksOnDate] of Object.entries(part.byDate))
+      for (const [key, b] of Object.entries(booksOnDate)) {
+        if (!b.chapters.length && !b.reflection.trim()) continue;
+        const book = Number(key);
+        items.push({
+          title: date.slice(5).replace("-", ".") + " " + books[book - 1].name,
+          date,
+          label: b.chapters.length
+            ? chapterRanges(b.chapters)
+            : "장을 선택하면 묵상이 저장됩니다",
+          book,
+          note: !!b.reflection.trim(),
+        });
+      }
     for (const e of Object.values(part.entries)) {
       const { book_id: book, chapter } = e.original;
       items.push({
@@ -827,12 +997,12 @@ function ReadingBar({ editor }: { editor: ReadingEditor }) {
     if (!items.length) return [];
     return (
       <div key={id}>
-        <small>
-          {name}
-          {items.some((i) => i.book && !i.chapter) ? " · " + part.date : ""}
-        </small>
+        <small>{name}</small>
         {items.map((i, n) => (
-          <button key={n} onClick={() => openSheet(id, i.book, i.chapter)}>
+          <button
+            key={n}
+            onClick={() => openSheet(id, i.book, i.chapter, i.date)}
+          >
             <b>{i.title}</b>
             <span>{i.label}</span>
             {i.note && <PenLine size={15} aria-label="묵상 작성함" />}
@@ -847,6 +1017,9 @@ function ReadingBar({ editor }: { editor: ReadingEditor }) {
     : other
       ? other + "건 변경"
       : "장 선택 필요";
+  const dates = new Set(
+    command.sheets.flatMap((s) => s.additions.map((a) => a.date)),
+  );
   const secondary =
     count && other
       ? "외 " + other + "건 변경"
@@ -854,9 +1027,11 @@ function ReadingBar({ editor }: { editor: ReadingEditor }) {
         ? "묵상 " + orphan + "건 대기"
         : command.sheets.length > 1
           ? "읽기표 " + command.sheets.length + "개"
-          : count
-            ? command.sheets[0].additions[0].date.slice(5).replace("-", ".")
-            : "변경 목록";
+          : dates.size > 1
+            ? dates.size + "일 분량"
+            : count
+              ? command.sheets[0].additions[0].date.slice(5).replace("-", ".")
+              : "변경 목록";
   function submit() {
     if (disabled) return;
     if (needReason(d))

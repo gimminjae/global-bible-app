@@ -479,3 +479,22 @@
     bottom: 72px;
   }
 }
+
+@media (max-width: 420px) {
+  nav button {
+    font-size: 0.72rem;
+    padding-inline: 1px;
+  }
+  .planRow {
+    gap: 10px;
+  }
+  .daily .inlineDate {
+    flex-wrap: wrap;
+  }
+  .daily .select select {
+    min-width: 126px;
+  }
+  .daily .icon {
+    width: 32px;
+  }
+}

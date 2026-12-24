@@ -1,5 +1,5 @@
 import { books, type Member } from "../domain/common";
-import { allowOwner } from "./auth";
+import { allowWrite } from "./auth";
 import type { ReadingBatch } from "./commands";
 import { check, type Db } from "./db";
 
@@ -42,7 +42,7 @@ export async function applyReadingBatch(
   const stale =
     "다른 곳에서 변경된 읽기표나 기록이 있습니다. 변경 내용을 확인해 주세요.";
   // Lock existing events before their sheets, as older clients do. Only the
-  // owner or their editor may lock rows, even on a rejected request.
+  // owner or an administrator may lock rows, even on a rejected request.
   const owner = await db.one<{
     id: string;
     department_id: string | null;
@@ -52,7 +52,7 @@ export async function applyReadingBatch(
   }>(
     `with target as materialized (
        select m.id,m.department_id,r.closed,
-         (m.id=$5 or $6::boolean or ($7::boolean and m.department_id=$8)) allowed
+         (m.id=$5 or $6::boolean) allowed
        from members m join member_reading_years p on p.member_id=m.id
        join reading_years r on r.year=p.year where m.id=$1 and p.year=$2
      ), entries as materialized (
@@ -71,9 +71,9 @@ export async function applyReadingBatch(
        coalesce((select json_agg(e) from entries e),'[]') events,
        coalesce((select json_agg(s) from originals s),'[]') sheets
      from target t`,
-    [member, year, changed, ids, me.id, me.admin, me.editor, me.department_id],
+    [member, year, changed, ids, me.id, me.admin],
   );
-  allowOwner(me, owner);
+  allowWrite(me, owner);
   check(!owner.closed || me.admin, "마감된 연도입니다.");
   if (owner.closed || member !== me.id)
     check(reason, "변경 사유를 입력해 주세요.", 400);
@@ -124,8 +124,9 @@ export async function applyReadingBatch(
       409,
     );
     check(
-      new Set(additions.map((b) => b.book)).size === additions.length,
-      "같은 책은 한 번만 선택해 주세요.",
+      new Set(additions.map((b) => b.date + ":" + b.book)).size ===
+        additions.length,
+      "같은 날짜의 같은 책은 한 번에 선택해 주세요.",
       400,
     );
     function insert(

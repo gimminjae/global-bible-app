@@ -1101,3 +1101,59 @@ body:has(.selectionBar) .toast {
     animation: none;
   }
 }
+
+.dailyTitle {
+  display: block;
+  color: var(--forest);
+  font-size: clamp(1.2rem, 2.8vw, 1.65rem);
+  margin: 8px 0 4px;
+  line-height: 1.35;
+}
+.hero .dailyTitle ~ .progress {
+  margin-top: 18px;
+}
+.hero .dailyTitle ~ .progress .baseline strong {
+  font-size: 1.75rem;
+}
+.rangeFields {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  min-width: 0;
+}
+.planRow {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 16px;
+  min-width: 0;
+}
+.dayIcon {
+  display: grid;
+  text-align: center;
+  min-width: 47px;
+  line-height: 1.2;
+  padding: 8px;
+  background: var(--paper);
+  color: var(--forest);
+  border-radius: 13px;
+}
+.dayIcon small {
+  margin: 0;
+  font-size: 0.76rem;
+}
+.dayIcon.currentDay,
+.daily .chip[aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+}
+.dayIcon.currentDay small {
+  color: white;
+}
+.daily .chip:disabled {
+  color: var(--muted);
+  background: var(--paper);
+}
+.daily .icon:disabled {
+  opacity: 0.35;
+}

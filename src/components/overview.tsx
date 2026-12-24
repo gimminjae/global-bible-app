@@ -1,28 +1,23 @@
-import { useState } from "react";
 import {
   BookOpen,
-  BookMarked,
+  CalendarDays,
   ChevronRight,
-  ChartNoAxesColumn,
   Users,
-  Trophy,
   PenLine,
   Plus,
   ChevronLeft,
-  Search,
-  Medal,
+  ChartNoAxesColumn,
 } from "lucide-react";
 import {
   books,
   percent,
   type Department,
-  type Standing,
   type Stats,
   type Team,
   today,
 } from "@/domain/common";
+import { nearestDay, chaptersOf, shortDate, passageText } from "@/domain/plan";
 import { useApp, Title, Bar, Empty, Avatar, Select, Photo, Toggle } from "./ui";
-const score = (t: Team) => percent(t.count, t.size * 1189);
 const readable = (n: number) => n.toLocaleString("ko-KR");
 export function Progress({ row }: { row?: Stats }) {
   const n = row?.count ?? 0;
@@ -49,92 +44,207 @@ export function Progress({ row }: { row?: Stats }) {
     </div>
   );
 }
+
+export function MonthSelect() {
+  const { go, data: d, view } = useApp();
+  return (
+    <Select
+      aria-label="조회 월"
+      value={d.month}
+      onChange={(e) =>
+        go(view.path, { ...view, month: Number(e.target.value) })
+      }
+    >
+      {Array.from({ length: 12 }, (_, i) => (
+        <option key={i} value={i + 1}>
+          {i + 1}월
+        </option>
+      ))}
+    </Select>
+  );
+}
+function TeamRow({ t }: { t: Team }) {
+  const { go, data: d } = useApp();
+  const can = d.me.admin || (d.me.editor && t.id === d.me.department_id);
+  return (
+    <button
+      className="listrow team"
+      disabled={!can}
+      onClick={() => go("/departments", { department: t.id, month: d.month })}
+    >
+      <b className="place">{t.rank}</b>
+      <Avatar who={t} size={36} />
+      <div className="grow">
+        <div className="between">
+          <b>{t.name}</b>
+          <strong style={{ color: "var(--green)" }}>
+            {readable(t.total)}장
+          </strong>
+        </div>
+        <Bar value={percent(t.total, d.teams[0]?.total)} color={t.color} />
+      </div>
+      {can && <ChevronRight size={16} />}
+    </button>
+  );
+}
+function Monthly() {
+  const { data: d } = useApp();
+  return (
+    <section className="card pad">
+      <div className="between">
+        <h2>
+          <ChartNoAxesColumn size={19} />
+          부서별 읽기량
+        </h2>
+        <MonthSelect />
+      </div>
+      {d.teams.map((t) => (
+        <TeamRow key={t.id} t={t} />
+      ))}
+      {!d.teams.length && <Empty>등록된 부서가 없습니다.</Empty>}
+      <small className="mt-4">
+        {d.year}년 {d.month}월에 읽은 장수를 합산합니다. 다시 읽은 장도
+        포함됩니다.
+      </small>
+    </section>
+  );
+}
 export function Home() {
   const { data: d, go } = useApp();
-  const mine = d.standings.find((m) => m.id === d.me.id);
-  const team = d.teams.find((t) => t.id === mine?.group_id);
-  const first = d.firstSheetId;
-  const date = new Date(today() + "T12:00:00+09:00").toLocaleDateString(
-    "ko-KR",
-    { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul" },
-  );
+  const first = d.firstSheetId,
+    now = today();
+  const days = d.plan?.days ?? {},
+    date = nearestDay(days, now),
+    readings = date ? days[date] : [];
+  const chapters = chaptersOf(readings),
+    complete = chapters.filter((c) => d.completed.includes(c.key)).length;
   const blocked = d.years.find((y) => y.year === d.year)?.closed && !d.me.admin;
+  const team = d.teams.find((t) => t.id === d.me.department_id);
   return (
     <>
       <div className="between heading">
         <div>
-          <p className="eyebrow">{date}</p>
+          <p className="eyebrow">
+            {new Date(now + "T12:00:00+09:00").toLocaleDateString("ko-KR", {
+              month: "long",
+              day: "numeric",
+              weekday: "long",
+              timeZone: "Asia/Seoul",
+            })}
+          </p>
           <h1>{d.me.name}님, 반가워요!</h1>
         </div>
-        {mine?.group_id && (
+        {team && (
           <button
             className="chip"
-            onClick={() => go("/departments", { department: mine.group_id! })}
+            onClick={() =>
+              d.me.admin || d.me.editor
+                ? go("/departments", { department: team.id })
+                : go("/rankings")
+            }
           >
-            <Users size={17} />
-            {team?.name} <ChevronRight size={15} />
+            <Users size={16} />
+            {team.name}
+            <ChevronRight size={15} />
           </button>
         )}
       </div>
       <section className="hero">
         <div className="hero-inner">
-          <h2>
-            <BookOpen size={21} />
-            {d.year}년 성경읽기
-          </h2>
+          {date ? (
+            <>
+              <h2>
+                <CalendarDays size={19} />
+                {date === now
+                  ? "오늘 읽을 말씀"
+                  : date > now
+                    ? shortDate(date) + " 읽기 계획"
+                    : "마지막 계획 · " + shortDate(date)}
+              </h2>
+              <strong className="dailyTitle">{passageText(readings)}</strong>
+              <p className="muted">
+                {complete}장 완료 · {chapters.length - complete}장 남음
+              </p>
+            </>
+          ) : (
+            <h2>
+              <BookOpen size={21} />
+              {d.year}년 성경읽기
+            </h2>
+          )}
           <Progress row={d.ownerStats} />
-          {!mine && <p className="muted mt-2">순위 집계 제외</p>}
           <button
             className="btn"
             onClick={() =>
               first
-                ? go("/reading", { sheet: first })
+                ? go("/reading", { sheet: first, day: date })
                 : blocked
                   ? go("/reading")
                   : go("/reading", { draft: "new" })
             }
           >
             <PenLine size={18} />
-            {blocked ? "기록 보기" : first ? "읽기 기록하기" : "읽기표 만들기"}
+            {blocked
+              ? "기록 보기"
+              : first && d.year > Number(now.slice(0, 4))
+                ? "읽기표 미리보기"
+                : first
+                  ? "읽기 기록하기"
+                  : "읽기표 만들기"}
           </button>
         </div>
       </section>
-      <div className="stats card">
-        {(
-          [
-            [
-              BookMarked,
-              "총 읽기량",
-              readable(d.ownerStats.total) + "장",
-              "/reading",
-            ],
-            [Medal, "통독 횟수", d.ownerStats.rounds + "독", "/reading"],
-            [Trophy, "전체 순위", mine ? mine.rank + "위" : "–", "/rankings"],
-            [
-              ChartNoAxesColumn,
-              "부서 내 순위",
-              mine?.within ? mine.within + "위" : "–",
-              "/departments",
-            ],
-          ] as const
-        ).map(([Icon, title, value, p]) => (
-          <button
-            key={title}
-            onClick={() =>
-              go(p, p === "/departments" && team ? { department: team.id } : {})
-            }
-          >
-            <span className="square">
-              <Icon />
-            </span>
-            <span>
-              {title}
-              <strong>{value}</strong>
-            </span>
-          </button>
-        ))}
-      </div>
+      {d.year < 2027 && d.years.some((y) => y.year === 2027) && (
+        <button
+          className="card pad interactive mt-4 w-full between text-left gap-3"
+          onClick={() =>
+            go("/plans", {
+              year: 2027,
+              department: d.me.admin
+                ? (d.me.department_id ?? undefined)
+                : undefined,
+            })
+          }
+        >
+          <h2>
+            <CalendarDays size={19} />
+            2027년 읽기 계획 미리보기
+          </h2>
+          <ChevronRight size={18} />
+        </button>
+      )}
       <div className="cols">
+        <Monthly />
+        <section className="card pad">
+          <div className="between">
+            <h2>내 읽기 현황</h2>
+            <button
+              className="link"
+              onClick={() =>
+                go("/plans", {
+                  department: d.me.admin
+                    ? (d.me.department_id ?? undefined)
+                    : undefined,
+                })
+              }
+            >
+              계획 보기 <ChevronRight />
+            </button>
+          </div>
+          {[
+            [d.month + "월 읽기량", readable(d.monthly) + "장"],
+            ["연간 읽기량", readable(d.ownerStats.total) + "장"],
+            ["통독 횟수", d.ownerStats.rounds + "독"],
+          ].map(([key, val]) => (
+            <div className="listrow" key={key}>
+              <b className="grow">{key}</b>
+              <strong>{val}</strong>
+            </div>
+          ))}
+          <small>통독 진도는 여러 표에서 읽은 같은 장을 한 번만 셉니다.</small>
+        </section>
+      </div>
+      <div className="mt-5">
         <section className="card pad">
           <div className="between">
             <h2>최근 읽은 말씀</h2>
@@ -176,183 +286,21 @@ export function Home() {
           ))}
           {!d.entries.length && <Empty>올해의 첫 읽기를 기록해 보세요.</Empty>}
         </section>
-        <section className="card pad">
-          <div className="between">
-            <h2>부서별 진행률</h2>
-            <button
-              className="link"
-              onClick={() => go("/rankings", { all: "teams" })}
-            >
-              순위 보기 <ChevronRight />
-            </button>
-          </div>
-          {d.teams.slice(0, 4).map((t) => (
-            <TeamRow key={t.id} t={t} />
-          ))}
-          {!d.teams.length && <Empty>집계할 부서가 없습니다.</Empty>}
-        </section>
       </div>
-    </>
-  );
-}
-function TeamRow({ t, full = false }: { t: Team; full?: boolean }) {
-  const { go } = useApp();
-  return (
-    <button
-      className="listrow team"
-      onClick={() => go("/departments", { department: t.id })}
-    >
-      <b className="place">{t.rank}</b>
-      <Avatar who={t} size={36} />
-      <div className="grow">
-        <div className="between">
-          <b>{t.name}</b>
-          <strong style={{ color: "var(--green)" }}>{score(t)}%</strong>
-        </div>
-        <Bar value={score(t)} color={t.color} />
-        {full && (
-          <small>
-            {t.size}명 · 참여율 {percent(t.participants, t.size)}% · 총{" "}
-            {readable(t.total)}장
-          </small>
-        )}
-      </div>
-    </button>
-  );
-}
-function People({ group }: { group: string }) {
-  const { data: d, go } = useApp();
-  const [term, search] = useState(""),
-    [sort, order] = useState("progress");
-  const rows = d.standings.filter(
-    (p) =>
-      (!group || p.group_id === group) &&
-      p.name.includes(term.trim()) &&
-      (sort !== "empty" || !p.count),
-  );
-  if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name, "ko"));
-  if (sort === "asc") rows.sort((a, b) => a.count - b.count);
-  const me = d.standings.find(
-    (p) => p.id === d.me.id && (!group || p.group_id === group),
-  );
-  const can = (p: Standing) =>
-    p.id === d.me.id ||
-    d.me.admin ||
-    (d.me.editor && p.department_id === d.me.department_id);
-  return (
-    <>
-      {me && (
-        <div className="highlight between">
-          <b>내 순위　{group ? me.within : me.rank}위</b>
-          <span>
-            {me.count}장 · {percent(me.count)}%
-          </span>
-        </div>
-      )}
-      <div className="filters">
-        <label className="search">
-          <Search size={18} />
-          <input
-            type="search"
-            placeholder="이름 검색"
-            aria-label="이름 검색"
-            value={term}
-            onChange={(e) => search(e.target.value)}
-          />
-        </label>
-        <Select
-          value={sort}
-          aria-label="정렬 및 필터"
-          onChange={(e) => order(e.target.value)}
-        >
-          <option value="progress">진행률 높은 순</option>
-          <option value="asc">진행률 낮은 순</option>
-          <option value="name">이름순</option>
-          <option value="empty">미기록 회원</option>
-        </Select>
-      </div>
-      {rows.map((p) => (
-        <button
-          className="listrow person"
-          key={p.id}
-          disabled={!can(p)}
-          onClick={() => go("/reading", { member: p.id })}
-        >
-          <b className="place">{group ? p.within : p.rank}</b>
-          <Avatar who={p} />
-          <div className="grow">
-            <b>{p.name}</b>
-            <small>
-              {d.departments.find((t) => t.id === p.group_id)?.name || "미배정"}{" "}
-              · {p.rounds}독
-            </small>
-          </div>
-          <span className="personBar">
-            <Bar value={percent(p.count)} />
-          </span>
-          <div className="text-right">
-            <strong>{percent(p.count)}%</strong>
-            <small>{p.count}장</small>
-          </div>
-          {can(p) ? <ChevronRight size={16} /> : <span className="w-4" />}
-        </button>
-      ))}
-      {!rows.length && <Empty>해당하는 회원이 없습니다.</Empty>}
     </>
   );
 }
 export function Ranking() {
-  const { data: d, view } = useApp();
-  const [teams, set] = useState(view.all === "teams"),
-    [group, filter] = useState("");
+  const { data: d } = useApp();
   return (
     <>
-      <Title title="읽기 순위" />
-      <section className="card pad">
-        <div className="tabs">
-          <button aria-pressed={!teams} onClick={() => set(false)}>
-            개인 순위
-          </button>
-          <button aria-pressed={teams} onClick={() => set(true)}>
-            부서 순위
-          </button>
-        </div>
-        <div className="between my-5 flex-wrap">
-          <p className="muted">
-            {teams
-              ? "미기록 회원을 포함한 부서 평균 진행률"
-              : "선택 연도에 한 번 이상 읽은 장 기준"}{" "}
-            ·{" "}
-            {teams
-              ? d.teams.length + "개 부서"
-              : d.standings.filter((m) => !group || m.group_id === group)
-                  .length + "명"}
-          </p>
-          {!teams && (
-            <Select
-              aria-label="부서 선택"
-              value={group}
-              onChange={(e) => filter(e.target.value)}
-            >
-              <option value="">청년회 전체</option>
-              {d.departments.map((t) => (
-                <option value={t.id} key={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </div>
-        {teams ? (
-          d.teams.length ? (
-            d.teams.map((t) => <TeamRow t={t} key={t.id} full />)
-          ) : (
-            <Empty>집계할 부서가 없습니다.</Empty>
-          )
-        ) : (
-          <People group={group} />
-        )}
-      </section>
+      <Title title="월별 부서 순위" />
+      <Monthly />
+      {(d.me.admin || d.me.editor) && (
+        <p className="muted mt-4">
+          담당 부서를 선택하면 부서원의 읽기표를 볼 수 있습니다.
+        </p>
+      )}
     </>
   );
 }
@@ -393,75 +341,83 @@ export function Departments() {
           active: !d.me.admin || !t || !!f.active,
         }),
     });
-  if (dep) {
-    const manage = d.me.admin || (d.me.editor && dep.id === d.me.department_id);
+
+  if (!d.me.admin && !d.me.editor) return <Ranking />;
+  if (dep && (d.me.admin || d.me.department_id === dep.id))
     return (
       <>
-        <button className="link" onClick={() => go("/departments")}>
+        <button
+          className="link"
+          onClick={() => go("/departments", { month: d.month })}
+        >
           <ChevronLeft />
           부서 목록
         </button>
         <Title title={dep.name}>
-          {manage && (
-            <button className="soft" onClick={() => edit(dep)}>
-              부서 수정
-            </button>
-          )}
+          <MonthSelect />
         </Title>
         <section className="card pad">
-          <div className="flex gap-5 items-center">
-            {manage ? (
+          <div className="flex gap-4 flex-wrap items-center">
+            {d.me.admin ? (
               <Photo who={dep} dept={dep.id} />
             ) : (
-              <Avatar who={dep} size={72} />
+              <Avatar who={dep} size={52} />
             )}
             <div className="grow">
               <h2>
-                {team
-                  ? "부서 " + team.rank + "위 · " + score(team) + "%"
-                  : "집계 대상 없음"}
+                {d.month}월 · {readable(team?.total ?? 0)}장
               </h2>
-              <div className="my-3">
-                <Bar value={team ? score(team) : 0} color={dep.color} />
-              </div>
-              {team && (
-                <p className="muted">
-                  참여 {team.participants}/{team.size}명 · 총{" "}
-                  {readable(team.total)}장 · 1인 평균{" "}
-                  {Math.round(team.total / team.size)}장 · 완독 {team.finished}
-                  명
-                </p>
-              )}
+              <small>
+                {team ? team.rank + "위" : "집계 제외"} · {d.year}년
+              </small>
             </div>
+            <button
+              className="soft"
+              onClick={() => go("/plans", { department: dep.id })}
+            >
+              계획 관리
+            </button>
+            {d.me.admin && (
+              <button className="link" onClick={() => edit(dep)}>
+                부서 수정
+              </button>
+            )}
           </div>
         </section>
-        {manage && (
-          <section className="card pad mt-5">
-            <h2>현재 소속 회원</h2>
-            <div className="flex flex-wrap gap-2 mt-4">
-              {d.roster
-                .filter((m) => m.department_id === dep.id)
-                .map((m) => (
-                  <button
-                    className="chip"
-                    key={m.id}
-                    onClick={() => go("/reading", { member: m.id })}
-                  >
-                    {m.name}
-                    {m.editor ? " · 임원" : ""}
-                    <ChevronRight size={15} />
-                  </button>
-                ))}
-            </div>
-          </section>
-        )}
         <section className="card pad mt-5">
-          <h2>{d.year}년 부서 내 순위</h2>
-          <People group={dep.id} />
+          <h2>현재 소속 회원</h2>
+          <small>
+            {d.month}월 읽기량과 연간 1독 진도입니다. 소속이 바뀌면 다음 달부터
+            새 부서에 합산합니다.
+          </small>
+          {d.roster.map((m) => (
+            <button
+              aria-label={m.name}
+              className="listrow"
+              key={m.id}
+              onClick={() => go("/reading", { member: m.id, month: d.month })}
+            >
+              <Avatar who={m} />
+              <div className="grow">
+                <b>{m.name}</b>
+                {m.editor ? " · 임원" : ""}
+                <small>
+                  연간 {percent(m.count)}%
+                  {!m.included
+                    ? " · 합산 제외"
+                    : m.group_id !== dep.id
+                      ? " · 이전 소속 기준"
+                      : ""}
+                </small>
+              </div>
+              <b>{readable(m.monthly)}장</b>
+              <ChevronRight size={16} />
+            </button>
+          ))}
+          {!d.roster.length && <Empty>현재 소속 회원이 없습니다.</Empty>}
         </section>
       </>
     );
-  }
   return (
     <>
       <Title title="부서 현황">
@@ -472,43 +428,36 @@ export function Departments() {
           </button>
         )}
       </Title>
+      <div className="between mb-4">
+        <h2>부서원 읽기표</h2>
+        <MonthSelect />
+      </div>
       <div className="cols">
         {d.departments
-          .filter(
-            (t) => t.active || d.me.admin || d.teams.some((g) => g.id === t.id),
-          )
-          .map((t) => {
-            const row = d.teams.find((g) => g.id === t.id);
-            return (
-              <button
-                className="card pad text-left interactive"
-                key={t.id}
-                onClick={() => go("/departments", { department: t.id })}
-              >
-                <div className="between">
-                  <h2>
-                    <Avatar who={t} />
-                    <span>{t.name}</span>
-                    {!t.active ? " (보관)" : ""}
-                  </h2>
-                  <ChevronRight />
-                </div>
-                <div className="between my-4">
-                  <strong className="text-2xl">
-                    {row ? score(row) + "%" : "집계 대상 없음"}
-                  </strong>
-                  {row && (
-                    <small>
-                      {row.rank}위 · {row.size}명
-                    </small>
-                  )}
-                </div>
-                <Bar value={row ? score(row) : 0} color={t.color} />
-              </button>
-            );
-          })}
+          .filter((t) => d.me.admin || t.id === d.me.department_id)
+          .map((t) => (
+            <button
+              className="card pad text-left interactive"
+              key={t.id}
+              onClick={() =>
+                go("/departments", { department: t.id, month: d.month })
+              }
+            >
+              <div className="between">
+                <h2>
+                  <Avatar who={t} />
+                  <span>{t.name}</span>
+                  {!t.active ? " (보관)" : ""}
+                </h2>
+                <ChevronRight />
+              </div>
+              <p className="mt-4">
+                {d.month}월 ·{" "}
+                {readable(d.teams.find((g) => g.id === t.id)?.total ?? 0)}장
+              </p>
+            </button>
+          ))}
       </div>
-      {!d.departments.length && <Empty>등록된 부서가 없습니다.</Empty>}
     </>
   );
 }

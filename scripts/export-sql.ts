@@ -1,3 +1,4 @@
+import { youthSchema, youthSeed } from "./youth-schema";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { books } from "../src/domain/common";
 
@@ -81,6 +82,9 @@ ${reflections}
 ${edgeRole}
 
 ${totals}
+
+${youthSchema}
+${youthSeed}
 
 insert into youth.bible_books (id, code, name, size) values
   (${catalog});

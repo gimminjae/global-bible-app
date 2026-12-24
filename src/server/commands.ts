@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Db, check, digest, normalize, passwordHash } from "./db";
-import { allowOwner, canEdit } from "./auth";
+import { planCommand, resetPlan, updatePlan } from "./plans";
+import { allowWrite } from "./auth";
 import { applyReadingBatch } from "./reading-batch";
 import { books, type Member, REFLECTION_LIMIT, today } from "../domain/common";
 const id = z.uuid(),
@@ -34,9 +35,7 @@ const readingBatch = z
                   .nullable(),
               })
               .optional(),
-            additions: z
-              .array(bookSelection.extend({ date }))
-              .max(books.length),
+            additions: z.array(bookSelection.extend({ date })).max(5000),
             changes: z
               .array(
                 z.discriminatedUnion("type", [
@@ -67,6 +66,8 @@ const details = { name, color: z.string().regex(/^#[0-9A-Fa-f]{6}$/) };
 const profile = { name, login: name, department: id.nullable() };
 const command = z.discriminatedUnion("type", [
   readingBatch,
+  planCommand,
+  resetPlan,
   z.object({ type: z.literal("sheet"), member: id, year, name }),
   z.object({
     type: z.literal("editSheet"),
@@ -162,16 +163,24 @@ async function handle(
     target?: string | null,
     dept?: string | null,
   ) => audit(db, me, action, detail, reason, target, dept);
+  if (c.type === "plan" || c.type === "inheritPlan") {
+    const details = await updatePlan(db, me, c);
+    await log(
+      c.type === "plan" ? "계획 저장" : "공통 계획 적용",
+      details,
+      null,
+      c.department,
+    );
+    return {};
+  }
   if (c.type === "department") {
+    check(me.admin);
     const before = c.id
       ? await db.one<{ name: string; color: string; active: boolean }>(
           "select name,color,active from departments where id=$1",
           [c.id],
         )
       : null;
-    check(
-      me.admin || !!(c.id && canEdit(me, c.id) && before?.active && c.active),
-    );
     if (c.id && !c.active) {
       check(
         !(await db.first(
@@ -281,6 +290,11 @@ async function handle(
       "update members set name=$1,login_name=$2,department_id=$3,active=$4,admin=$5 where id=$6",
       [c.name, c.login, c.department, c.active, c.admin, c.id],
     );
+    if (before.department_id !== c.department)
+      await db.all(
+        "update member_reading_years set ranking_department_id=$1 where member_id=$2 and year >= extract(year from now() at time zone 'Asia/Seoul') and year in (select year from reading_years where not closed)",
+        [c.department, c.id],
+      );
     if (
       c.editor &&
       c.active &&
@@ -350,7 +364,7 @@ async function handle(
     `select m.id,m.department_id,r.closed from members m join member_reading_years p on p.member_id=m.id join reading_years r on p.year=r.year where m.id=$1 and p.year=$2`,
     [member, y],
   );
-  allowOwner(me, owner);
+  allowWrite(me, owner);
   if (c.type === "correct" && c.reflection !== undefined)
     check(member === me.id, "묵상은 본인만 작성할 수 있습니다.");
   check(!owner.closed || me.admin, "마감된 연도입니다.");

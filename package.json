@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 --port 3210",
+    "dev": "next dev --hostname 127.0.0.1 --port 3212",
     "build": "next build && node --import tsx scripts/check-client-env.ts",
-    "start": "next start --hostname 127.0.0.1 --port 3210",
+    "start": "next start --hostname 127.0.0.1 --port 3212",
     "local": "node --import tsx scripts/local.ts",
     "db:sql": "node --import tsx scripts/export-sql.ts",
     "supabase:build": "node --import tsx scripts/build-edge.ts",

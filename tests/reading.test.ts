@@ -75,7 +75,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
   const before = await get(plain);
   const member = before.me.id,
     year = currentYear();
-  const my = (d: typeof before) => d.standings.find((m) => m.id === member)!;
+  const my = (d: typeof before) => d.ownerStats;
   const dept = (d: typeof before) =>
     d.teams.find((a) => a.id === d.me.department_id)!;
   const first = before.sheets[0].id;
@@ -92,17 +92,20 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     "미기록 인원, 개인 범위, 타 부서 임원, 대리 수정 사유",
     async () => {
       assert.equal(my(before).count, 0);
-      assert.equal(dept(before).size, 4);
+      assert.equal(before.teams.length, 3);
+      assert.deepEqual(before.roster, []);
+      assert.ok(!("standings" in before));
       assert.deepEqual(before.members, []);
       await assert.rejects(get(other, "member=" + member), denies(403));
       await assert.rejects(change(other, read, "정정"), denies(403));
-      await assert.rejects(change(editor, read), denies(400));
+      await assert.rejects(change(editor, read), denies(403));
       await assert.rejects(
         change(plain, { type: "year", year, closed: true }),
         denies(403),
       );
       assert.equal((await get(plain)).sheets.length, 2);
-      await change(editor, read, "대리 등록");
+      await assert.rejects(change(editor, read, "대리 등록"), denies(403));
+      await change(admin, read, "대리 등록");
       assert.equal((await get(plain)).logs[0].reason, "대리 등록");
     },
   );
@@ -121,8 +124,8 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     const after = await get(plain);
     assert.equal(my(after).count, 3);
     assert.equal(my(after).total, 4);
-    assert.equal(dept(after).size, 4);
-    assert.equal(dept(after).count, dept(before).count + 3);
+    assert.equal(after.monthly, 4);
+    assert.equal(dept(after).total, dept(before).total + 4);
     const edit = {
       type: "editSheet",
       sheet: second,
@@ -162,9 +165,9 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     };
     await change(admin, eligibility, "집계 제외");
     const excluded = await get(plain);
-    assert.equal(my(excluded), undefined);
+    assert.equal(excluded.ownerIncluded, false);
     assert.equal(excluded.ownerStats.count, 2);
-    assert.equal(dept(excluded).size, 3);
+    assert.equal(dept(excluded).total, dept(before).total);
     await change(admin, { ...eligibility, included: true }, "다시 포함");
   });
   await t.test(
@@ -222,7 +225,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           denies(403),
         );
       }
-      await change(editor, correct, "읽은 날짜 확인");
+      await change(admin, correct, "읽은 날짜 확인");
       const corrected = (await chapter()).find((e) => e.id !== repeat.id)!;
       assert.equal(corrected.reflection, note);
       assert.equal(corrected.date, correct.date);
@@ -374,7 +377,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         ],
       };
       await assert.rejects(change(plain, malformed), denies(400));
-      await assert.rejects(change(editor, command), denies(400));
+      await assert.rejects(change(editor, command), denies(403));
       await assert.rejects(change(editor, command, "대리 저장"), denies(403));
       await assert.rejects(change(other, command, "대리 저장"), denies(403));
       const before = await get(plain, "sheet=" + first);
@@ -426,13 +429,14 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       };
       await assert.rejects(
         change(
-          editor,
+          admin,
           { ...proxy, sheets: [{ ...proxy.sheets[0], id: second }] },
           "부서 정정",
         ),
         denies(409),
       );
-      await change(editor, proxy, "부서 정정");
+      await assert.rejects(change(editor, proxy, "정정"), denies(403));
+      await change(admin, proxy, "부서 정정");
       assert.ok(
         (await get(plain)).entries.some((e) => e.reflection === "정정한 묵상"),
       );
@@ -460,12 +464,12 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         );
       const full = await get(plain);
       const home = await view(plain, "home");
-      assert.deepEqual(home.standings, [my(full)]);
+      assert.deepEqual(home.ownerStats, my(full));
       assert.equal(home.firstSheetId, full.sheets.find((s) => !s.archived)?.id);
       assert.equal(home.entries.length, 4);
       assert.equal(home.logs.length, 0);
       const ranking = await view(plain, "rankings");
-      assert.deepEqual(ranking.standings, full.standings);
+      assert.ok(!("standings" in ranking));
       assert.deepEqual(ranking.teams, full.teams);
       assert.deepEqual(
         [ranking.sheets, ranking.entries, ranking.logs, ranking.members],
@@ -474,7 +478,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       const reading = await view(plain, "reading", "sheet=" + first);
       assert.deepEqual(reading.ownerStats, full.ownerStats);
       assert.equal(
-        reading.standings.length + reading.teams.length + reading.logs.length,
+        reading.roster.length + reading.teams.length + reading.logs.length,
         0,
       );
       assert.ok(Object.keys(reading.counts).length);
@@ -531,15 +535,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         );
       await move(moved);
       const after = await get(plain);
-      assert.equal(
-        dept(after).count,
-        dept(result).count - result.ownerStats.count,
-      );
-      const target = (d: typeof after) => d.teams.find((t) => t.id === moved)!;
-      assert.equal(
-        target(after).count,
-        target(result).count + result.ownerStats.count,
-      );
+      assert.deepEqual(after.teams, result.teams);
       await move(original.me.department_id);
     },
   );
@@ -589,8 +585,158 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       );
     },
   );
+  await t.test(
+    "계획은 연도·부서별로 분리되고 권한, 수정 충돌과 공통 복원을 검사한다",
+    async () => {
+      const shared = (await get(plain, "year=2027")).plan!;
+      const dept = before.me.department_id!;
+      assert.equal(Object.keys(shared.days).length, 330);
+      const edit = {
+        type: "plan",
+        year: 2027,
+        department: dept,
+        version: shared.version,
+        title: "부서별 통독",
+        days: { "2027-01-02": [{ book: 1, start: 1, end: 2 }] },
+      };
+      await assert.rejects(change(plain, edit), denies(403));
+      await assert.rejects(change(other, edit), denies(403));
+      await assert.rejects(
+        change(editor, { ...edit, department: null }),
+        denies(403),
+      );
+      await assert.rejects(
+        change(admin, {
+          ...edit,
+          days: { "2026-12-31": edit.days["2027-01-02"] },
+        }),
+        denies(400),
+      );
+      const key = randomUUID();
+      await change(editor, edit, undefined, key);
+      await change(editor, edit, undefined, key);
+      const custom = (await get(plain, "year=2027")).plan!;
+      assert.equal(custom.department_id, dept);
+      assert.deepEqual(custom.days, edit.days);
+      assert.deepEqual((await get(other, "year=2027")).plan, shared);
+      await assert.rejects(change(editor, edit), denies(409));
+      await change(admin, {
+        type: "inheritPlan",
+        department: dept,
+        year: 2027,
+        version: custom.version,
+      });
+      assert.deepEqual((await get(plain, "year=2027")).plan, shared);
+      await change(admin, {
+        ...edit,
+        department: null,
+        days: shared.days,
+        title: shared.title,
+      });
+      assert.deepEqual((await get(other, "year=2027")).plan?.days, shared.days);
+    },
+  );
+  await t.test(
+    "월별 장수, 재독과 날짜 이동, 동점, 취소 및 공개 범위",
+    async () => {
+      const y = year - 2;
+      await change(admin, { type: "year", year: y, closed: false });
+      const view = (month: number, token = plain) =>
+        get(token, "year=" + y + "&month=" + month);
+      const empty = await view(1);
+      assert.equal(empty.teams.length, 3);
+      assert.ok(empty.teams.every((t) => t.total === 0 && t.rank === 1));
+      const sheet = empty.sheets[0].id;
+      const write = {
+        type: "readingBatch",
+        member,
+        year: y,
+        sheets: [
+          {
+            id: sheet,
+            changes: [],
+            additions: [
+              {
+                book: 1,
+                chapters: [1, 1, 2],
+                date: y + "-01-31",
+                reflection: "개인 노트",
+              },
+              { book: 1, chapters: [1, 3, 4], date: y + "-02-01" },
+            ],
+          },
+        ],
+      };
+      const key = randomUUID();
+      await change(plain, write, undefined, key);
+      await change(plain, write, undefined, key);
+      const jan = await view(1);
+      assert.equal(dept(jan).total, 2);
+      assert.equal(jan.monthly, 2);
+      assert.equal(jan.ownerStats.total, 5);
+      assert.equal(jan.ownerStats.count, 4);
+      assert.equal(dept(await view(2)).total, 3);
+      const department = before.me.department_id!;
+      const detail = (session: string) =>
+        execute(
+          {
+            action: "state",
+            query:
+              "screen=departments&year=" +
+              y +
+              "&month=1&department=" +
+              department,
+            session,
+          },
+          null,
+        ) as Promise<typeof before>;
+      for (const token of [plain, other]) {
+        const masked = await detail(token);
+        assert.deepEqual(masked.roster, []);
+        assert.deepEqual(masked.members, []);
+        assert.ok(!JSON.stringify(masked).includes("개인 노트"));
+      }
+      const roster = await detail(editor);
+      assert.equal(roster.roster.find((r) => r.id === member)?.monthly, 2);
+      assert.ok(roster.roster.every((r) => r.department_id === department));
+      const event = jan.entries.find((e) => e.date.endsWith("01-31"))!;
+      await change(plain, {
+        type: "correct",
+        entry: event.id,
+        date: y + "-02-01",
+      });
+      assert.equal(dept(await view(1)).total, 1);
+      assert.equal(dept(await view(2)).total, 4);
+      const next = (await view(2)).entries.find(
+        (e) => e.reflection === "개인 노트" && e.date.endsWith("02-01"),
+      )!;
+      await change(plain, { type: "void", entry: next.id });
+      assert.equal(dept(await view(2)).total, 3);
+      await assert.rejects(view(13), denies(400));
+      await assert.rejects(
+        change(
+          editor,
+          { type: "editSheet", sheet, name: "변경", archived: true },
+          "변경",
+        ),
+        denies(403),
+      );
+    },
+  );
   await t.test("이동 시 권한 회수, 과거 집계 유지 및 세션 폐기", async () => {
     const e = (await get(editor)).me;
+    await change(admin, { type: "year", year: year + 1, closed: false });
+    const assigned = (date: string) =>
+      transaction(
+        (db) =>
+          db.one<{ department_id: string }>(
+            "select department_id from monthly_readers where member_id=$1 and period=$2",
+            [e.id, date],
+          ),
+        true,
+      );
+    const monthStart = today().slice(0, 7) + "-01";
+    assert.equal((await assigned(monthStart)).department_id, e.department_id);
     const edit = {
       type: "editMember",
       id: e.id,
@@ -602,12 +748,18 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       editor: true,
     };
     await change(admin, edit);
+    assert.equal((await assigned(monthStart)).department_id, e.department_id);
+    assert.equal(
+      (await assigned(year + 1 + "-01-01")).department_id,
+      edit.department,
+    );
     assert.equal((await get(editor)).me.editor, false);
     await assert.rejects(change(editor, read, "정정"), denies(403));
     assert.equal(
-      (await get(plain)).standings.find((m) => m.id === e.id)?.group_id,
-      e.department_id,
+      (await get(admin)).members.find((m) => m.id === e.id)?.department_id,
+      edit.department,
     );
+    await assert.rejects(get(editor, "member=" + member), denies(403));
     await change(admin, { ...edit, active: false });
     await assert.rejects(get(editor), denies(401));
   });
@@ -669,7 +821,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     },
   );
   await t.test(
-    "기존 기록으로 집계표를 다시 채워도 개인 및 부서 순위, 묵상 이력이 같다",
+    "기존 기록으로 집계표를 다시 채워도 개인 진도와 부서 순위, 묵상 이력이 같다",
     async () => {
       const before = await get(plain);
       const db = new Client({ connectionString: url("postgres") });
@@ -690,7 +842,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       }
       const after = await get(plain);
       assert.deepEqual(after.teams, before.teams);
-      assert.deepEqual(after.standings, before.standings);
+      assert.deepEqual(after.ownerStats, before.ownerStats);
       assert.deepEqual(after.entries, before.entries);
       assert.deepEqual(after.logs, before.logs);
     },

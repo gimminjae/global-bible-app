@@ -19,7 +19,7 @@ type Context = { params: Promise<{ action: string }> };
 const headers = { "Cache-Control": "private, no-store" };
 const json = (v: unknown, status = 200) =>
   NextResponse.json(v, { status, headers });
-const cookie = "guri_session";
+const cookie = "guri_youth_session";
 function errorResponse(e: unknown) {
   const err = failure(e);
   return json({ error: err.message }, err.status);
@@ -133,7 +133,7 @@ export async function POST(r: NextRequest, { params }: Context) {
       const { id } = z.object({ id: z.uuid() }).parse(body);
       const asset = z
         .object({
-          key: z.string().startsWith("guri-youth-bible/"),
+          key: z.string().startsWith("guri-youth-bible/youth/"),
           size_bytes: z.int(),
         })
         .parse(await call("pending", { id }));

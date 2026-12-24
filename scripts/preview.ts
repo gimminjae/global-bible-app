@@ -16,7 +16,7 @@ try {
     );
     await p.screenshot({ path: ".local/" + name + ".png" });
   };
-  await p.goto("http://127.0.0.1:3210");
+  await p.goto("http://127.0.0.1:3212");
   const enter = p.getByRole("button", { name: "예시 데이터로 둘러보기" });
   await enter.waitFor();
   await shot("login");

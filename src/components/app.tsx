@@ -28,11 +28,13 @@ import {
 } from "./ui";
 import { ScreenCache, screenRequest } from "./screen-cache";
 import { Home, Ranking, Departments } from "./overview";
+import { Plans } from "./plans";
 import { Reading } from "./reading";
 import { Admin, Profile } from "./admin";
 const routes = [
   ["/", "홈", House],
   ["/reading", "내 읽기표", BookOpen],
+  ["/plans", "계획", CalendarDays],
   ["/rankings", "순위", ChartNoAxesColumn],
   ["/departments", "부서", Users],
   ["/me", "내 정보", UserRound],
@@ -43,6 +45,8 @@ function readView(): View {
   return {
     path: location.pathname,
     year: Number(q.get("year")) || undefined,
+    month: Number(q.get("month")) || undefined,
+    day: q.get("day") || undefined,
     member: q.get("member") || undefined,
     sheet: q.get("sheet") || undefined,
     draft: q.get("draft") || undefined,
@@ -156,7 +160,20 @@ export default function App({
           reset(e.status === 401 ? "login" : "password");
           return;
         }
-        if (cache.current) history.replaceState(null, "", activeUrl.current);
+        if (
+          e instanceof Problem &&
+          e.status === 403 &&
+          cache.current &&
+          (cache.current.owner.id !== cache.current.me.id ||
+            cache.current.roster.length ||
+            cache.current.me.editor ||
+            cache.current.me.admin)
+        ) {
+          cache.clear();
+          set(null);
+          setMode("error");
+        } else if (cache.current)
+          history.replaceState(null, "", activeUrl.current);
         else setMode("error");
         fail(message(e));
         open(null);
@@ -197,7 +214,7 @@ export default function App({
   };
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
-    const bus = new BroadcastChannel("guri-session");
+    const bus = new BroadcastChannel("guri-youth-session");
     channel.current = bus;
     bus.onmessage = (event) => {
       cache.invalidate();
@@ -450,7 +467,11 @@ export default function App({
       </main>
     );
   const me = data.me;
-  const nav = routes.filter(([p]) => p !== "/admin" || me.admin);
+  const nav = routes.filter(
+    ([p]) =>
+      (p !== "/admin" || me.admin) &&
+      (p !== "/departments" || me.admin || me.editor),
+  );
   return (
     <Context.Provider
       value={{
@@ -552,6 +573,8 @@ export default function App({
         )}
         {view.path === "/reading" ? (
           <Reading />
+        ) : view.path === "/plans" ? (
+          <Plans />
         ) : view.path === "/rankings" ? (
           <Ranking />
         ) : view.path === "/departments" ? (

@@ -17,15 +17,15 @@ const test = process.argv.includes("--test");
 const useEdge = test && process.argv.includes("--edge");
 const root = test
   ? mkdtempSync(resolve(tmpdir(), "guri-browser-"))
-  : resolve(".local");
-const origin = "http://127.0.0.1:" + (test ? 3211 : 3210);
+  : resolve(".local/youth");
+const origin = "http://127.0.0.1:" + (test ? 3211 : 3212);
 mkdirSync(root + "/s3", { recursive: true, mode: 0o700 });
 if (!existsSync(root + "/key"))
   writeFileSync(root + "/key", randomBytes(24).toString("hex"), {
     mode: 0o600,
   });
 const password = readFileSync(root + "/key", "utf8");
-const port = test ? 54380 : 54379;
+const port = test ? 54380 : 54384;
 const pg = new EmbeddedPostgres({
   databaseDir: root + "/pg",
   port,
@@ -41,7 +41,7 @@ const bucket = "guri-local";
 const s3 = new S3rver({
   directory: root + "/s3",
   address: "127.0.0.1",
-  port: test ? 4580 : 4579,
+  port: test ? 4580 : 4582,
   silent: true,
   configureBuckets: [
     {
@@ -79,7 +79,7 @@ try {
       "--hostname",
       "127.0.0.1",
       "--port",
-      test ? "3211" : "3210",
+      test ? "3211" : "3212",
     ],
     {
       stdio: "inherit",
@@ -95,7 +95,7 @@ try {
         NEXT_PUBLIC_AWS_ACCESS_KEY_ID: "S3RVER",
         NEXT_PUBLIC_AWS_SECRET_ACCESS_KEY: "S3RVER",
         NEXT_PUBLIC_AWS_ENDPOINT_URL_S3:
-          "http://127.0.0.1:" + (test ? 4580 : 4579),
+          "http://127.0.0.1:" + (test ? 4580 : 4582),
       },
     },
   );

@@ -7,8 +7,8 @@ import { provision } from "./provision";
 import { transaction } from "../src/server/db";
 import { dashboard } from "../src/server/dashboard";
 import { login, authenticate, changePassword } from "../src/server/auth";
-import { currentYear, today } from "../src/domain/common";
 import assert from "node:assert/strict";
+const year = 2025;
 const secret = randomBytes(24).toString("hex");
 const pg = new EmbeddedPostgres({
   databaseDir: join(mkdtempSync(join(tmpdir(), "guri-perf-")), "data"),
@@ -30,24 +30,25 @@ try {
   process.env.NEXT_PUBLIC_DATABASE_URL = url("youth_app");
   await transaction(async (db) => {
     await db.all(
-      `insert into departments(name,color) select '부서'||n,'#123456' from generate_series(1,10)n`,
+      "insert into reading_years(year) values($1) on conflict do nothing",
+      [year],
     );
     await db.all(
       `insert into members(name,login_name,password_hash) select '회원'||n,'회원'||n,'unused' from generate_series(1,299)n`,
     );
     await db.all(`with d as (select id,row_number() over(order by name) n from departments),m as (select id,row_number() over(order by name) n from members)
- update members set department_id=d.id from d,m where members.id=m.id and (m.n-1)%10+1=d.n`);
+ update members set department_id=d.id from d,m where members.id=m.id and (m.n-1)%3+1=d.n`);
     await db.all(
       `insert into member_reading_years(member_id,year,ranking_department_id) select id,$1,department_id from members on conflict(member_id,year) do update set ranking_department_id=excluded.ranking_department_id`,
-      [currentYear()],
+      [year],
     );
     await db.all(
-      `insert into reading_sheets(member_id,year,name) select id,$1,'기본' from members where not admin`,
-      [currentYear()],
+      `insert into reading_sheets(member_id,year,name) select id,$1,'기본' from members where not exists(select from reading_sheets where year=$1 and member_id=members.id)`,
+      [year],
     );
     await db.all(
-      `insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by) select s.id,s.year,c.book_id,c.chapter,$1,s.member_id from reading_sheets s cross join bible_chapters c cross join generate_series(1,3)`,
-      [today()],
+      `insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by) select s.id,s.year,c.book_id,c.chapter,$1,s.member_id from reading_sheets s cross join bible_chapters c cross join generate_series(1,3) where s.year=$2`,
+      [year + "-01-01", year],
     );
   });
   const initial = await transaction((db) =>
@@ -66,24 +67,26 @@ try {
   const start = performance.now();
   const d = await transaction(
     async (db) =>
-      dashboard(db, await authenticate(db, token!), new URLSearchParams()),
+      dashboard(
+        db,
+        await authenticate(db, token!),
+        new URLSearchParams("year=" + year + "&month=1"),
+      ),
     true,
   );
   const ms = Math.round(performance.now() - start);
-  assert.equal(d.teams.length, 10);
-  assert.equal(d.standings.length, 300);
-  assert.ok(
-    d.standings.every(
-      (m) => m.rounds === 3 && m.rank === 1 && m.total === 3567,
-    ),
+  assert.equal(d.teams.length, 3);
+  assert.equal(d.members.length, 300);
+  assert.equal(d.ownerStats.rounds, 3);
+  assert.equal(
+    d.teams.reduce((n, t) => n + t.total, 0),
+    1070100,
   );
-  assert.ok(
-    d.teams.every((t) => t.size === 30 && t.rank === 1 && t.finished === 30),
-  );
+  assert.ok(d.teams.every((t) => t.rank === 1 && t.total === 356700));
   console.log({
     records: 1070100,
     ms,
-    members: d.standings.length,
+    members: d.members.length,
     teams: d.teams.length,
   });
 } finally {

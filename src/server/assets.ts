@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Member } from "../domain/common";
-import { canEdit } from "./auth";
+
 import { audit } from "./commands";
 import { Db, check } from "./db";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-export const temporaryKey = (id: string) => "guri-youth-bible/tmp/" + id;
+export const temporaryKey = (id: string) => "guri-youth-bible/youth/tmp/" + id;
 
 export async function reserve(
   db: Db,
@@ -22,7 +22,7 @@ export async function reserve(
     400,
   );
   if (department) {
-    check(canEdit(me, department));
+    check(me.admin);
     await db.one("select id from departments where id=$1 and active", [
       department,
     ]);
@@ -49,9 +49,9 @@ export async function pending(db: Db, me: Member, id: string) {
     [id, me.id],
   );
   const dept = asset.department_id;
-  check(dept ? canEdit(me, dept) : asset.member_id === me.id);
+  check(dept ? me.admin : asset.member_id === me.id);
   const key =
-    "guri-youth-bible/" +
+    "guri-youth-bible/youth/" +
     (dept ? "departments/" : "members/") +
     asset.upload_date +
     "/" +
@@ -82,9 +82,9 @@ export async function activate(db: Db, me: Member, id: string, bytes: number) {
   return { retired: [temporaryKey(id), ...prev.map((i) => i.s3_key)] };
 }
 
-export function photoKey(db: Db, id: string) {
+export function photoKey(db: Db, me: Member, id: string) {
   return db.one<{ s3_key: string }>(
-    "select s3_key from image_assets where id=$1 and status='ready'",
-    [id],
+    `select s3_key from image_assets where id=$1 and status='ready' and (department_id is not null or member_id=$2 or $3 or ($4 and exists(select from members m where m.id=member_id and m.active and m.department_id=$5)))`,
+    [id, me.id, me.admin, me.editor, me.department_id],
   );
 }

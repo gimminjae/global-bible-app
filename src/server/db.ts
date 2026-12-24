@@ -22,7 +22,18 @@ export const digest = (v: string) =>
 export const passwordHash = (v: string) =>
   hash(v, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
 export const normalize = (s: string) => s.trim().normalize("NFC");
+export function assertYouthProject(url: string) {
+  const parsed = new URL(url);
+  check(
+    ![parsed.hostname, decodeURIComponent(parsed.username)].some((v) =>
+      v.toLowerCase().includes("awysztahpkbztccmdqun"),
+    ),
+    "중고등부 프로젝트에는 연결할 수 없습니다. 청년회 전용 Supabase를 설정해 주세요.",
+    503,
+  );
+}
 export function connection(url: string) {
+  assertYouthProject(url);
   const parsed = new URL(url);
   const local = ["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
   for (const key of ["sslmode", "sslcert", "sslkey", "sslrootcert", "ssl"])

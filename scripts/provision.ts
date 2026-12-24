@@ -1,3 +1,4 @@
+import { youthSchema, youthSeed } from "./youth-schema";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { passwordHash, normalize, connection } from "../src/server/db";
@@ -49,6 +50,12 @@ export async function provision(
           "utf8",
         ),
       );
+    if (
+      !(await db.query("select to_regclass('youth.reading_plans') as plans"))
+        .rows[0].plans
+    )
+      await db.query(youthSchema);
+    await db.query(youthSeed);
     if (localPassword || runtimePassword) {
       const secret = localPassword ?? runtimePassword;
       const ddl = (
@@ -72,25 +79,16 @@ export async function provision(
       );
     }
     if (!(await db.query("select 1 from members limit 1")).rowCount) {
-      const y = currentYear();
-      await db.query("insert into reading_years(year) values($1)", [y]);
-      const depts: string[] = [];
-      if (localPassword)
-        for (const [n, c] of [
-          ["사랑부", "#13796e"],
-          ["소망부", "#5778b5"],
-          ["믿음부", "#c37944"],
-          ["기쁨부", "#956ba8"],
-        ]) {
-          depts.push(
-            (
-              await db.query(
-                "insert into departments(name,color) values($1,$2) returning id",
-                [n, c],
-              )
-            ).rows[0].id,
-          );
-        }
+      const y = localPassword ? currentYear() : 2027;
+      await db.query(
+        "insert into reading_years(year) values($1) on conflict do nothing",
+        [y],
+      );
+      const depts = localPassword
+        ? (await db.query("select id from departments order by name")).rows.map(
+            (d) => d.id as string,
+          )
+        : [];
       const names = [
         normalize(adminName),
         ...(localPassword
@@ -118,14 +116,14 @@ export async function provision(
         0,
       ];
       for (const [i, name] of names.entries()) {
-        const dept = depts[i % 4] ?? null;
+        const dept = depts[i === 9 ? 1 : i % 3] ?? null;
         const id = (
           await db.query(
             "insert into members(name,login_name,password_hash,must_change,admin,department_id) values($1,$1,$2,$3,$4,$5) returning id",
             [name, await passwordHash(pw), !localPassword, i === 0, dept],
           )
         ).rows[0].id;
-        if (localPassword && i >= 1 && i <= 4)
+        if (localPassword && i >= 1 && i <= 3)
           await db.query("insert into department_editors values($1,$2,$2)", [
             dept,
             id,
@@ -140,6 +138,16 @@ export async function provision(
             [id, y, "성경 일독"],
           )
         ).rows[0].id;
+        if (y !== 2027) {
+          await db.query(
+            "insert into member_reading_years(member_id,year,ranking_department_id) values($1,2027,$2)",
+            [id, dept],
+          );
+          await db.query(
+            "insert into reading_sheets(member_id,year,name) values($1,2027,'성경 일독')",
+            [id],
+          );
+        }
         if (localPassword && totals[i]) {
           await db.query(
             `insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by)

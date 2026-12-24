@@ -1,4 +1,4 @@
-import { HttpError, check } from "./db";
+import { HttpError, check, assertYouthProject } from "./db";
 import type { Action } from "./actions";
 
 export function supabaseConfig(env = process.env) {
@@ -29,6 +29,7 @@ export function supabaseConfig(env = process.env) {
     "Supabase 프로젝트 URL을 확인해 주세요.",
     503,
   );
+  assertYouthProject(url.href);
   return { url: url.origin, key };
 }
 

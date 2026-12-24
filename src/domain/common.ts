@@ -1,3 +1,4 @@
+import type { ReadingPlan } from "./plan";
 import books from "./books.json";
 export { books };
 export const REFLECTION_LIMIT = 2000;
@@ -51,15 +52,12 @@ export type Stats = {
   rounds: number;
   ot: number;
 };
-export type Standing = Person &
-  Stats & { group_id: string | null; rank: number; within: number };
-export type Team = Department & {
+export type Team = Department & { total: number; rank: number };
+export type Reader = Person & {
+  monthly: number;
   count: number;
-  size: number;
-  total: number;
-  participants: number;
-  finished: number;
-  rank: number;
+  included: boolean;
+  group_id: string | null;
 };
 export type Sheet = Stats & {
   id: string;
@@ -97,8 +95,12 @@ export type Dashboard = {
   years: { year: number; closed: boolean }[];
   departments: Department[];
   teams: Team[];
-  standings: Standing[];
-  roster: Person[];
+  month: number;
+  monthly: number;
+  plan: ReadingPlan | null;
+  ownPlan: boolean;
+  completed: string[];
+  roster: Reader[];
   members: (Member & { included: boolean | null; group_id: string | null })[];
   owner: Person;
   sheets: Sheet[];
