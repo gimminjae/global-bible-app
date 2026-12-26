@@ -72,6 +72,8 @@ export type Entry = {
   sheet_name: string;
   book_id: number;
   chapter: number;
+  end_chapter: number;
+  delta: number;
   date: string;
   by: string;
   reflection: string | null;
@@ -110,3 +112,25 @@ export type Dashboard = {
   logs: Audit[];
   updated: string;
 };
+
+export function chapterRuns(numbers: number[]) {
+  const runs: { start: number; end: number }[] = [];
+  for (const n of [...new Set(numbers)].sort((a, b) => a - b)) {
+    const last = runs.at(-1);
+    if (last && last.end + 1 === n) last.end = n;
+    else runs.push({ start: n, end: n });
+  }
+  return runs;
+}
+export function rangeLabel(start: number, end: number) {
+  return start === end ? String(start) : start + "–" + end;
+}
+export function entryLabel(e: Entry) {
+  return (
+    books[e.book_id - 1].name +
+    " " +
+    rangeLabel(e.chapter, e.end_chapter ?? e.chapter) +
+    "장" +
+    (e.delta < 0 ? " · " + -e.delta + "회 차감" : "")
+  );
+}

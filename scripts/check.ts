@@ -27,7 +27,7 @@ async function checkDB() {
       "select id,code,name,size from youth.bible_books order by id",
     );
     await c.query(
-      "select e.reflection,p.version,m.total from youth.reading_events e,youth.reading_plans p,youth.monthly_readers m limit 0",
+      "select e.reflection,e.end_chapter,e.delta,p.version,m.total from youth.reading_events e,youth.reading_plans p,youth.monthly_readers m limit 0",
     );
     if (
       rows[0].role !== "youth_app" ||

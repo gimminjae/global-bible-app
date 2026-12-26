@@ -918,6 +918,18 @@ html:has(.selectionBar) {
   border-radius: 8px;
   background: white;
 }
+.chapter.reducing sup,
+.pendingCount.reduction {
+  color: #922e21;
+  background: #ffebe4;
+}
+.chapter.reducing button:first-child {
+  box-shadow: 0 0 0 2px #df826d;
+}
+.chapter button + button {
+  min-height: 32px;
+  justify-content: center;
+}
 .photo {
   display: inline-flex;
   position: relative;

@@ -130,7 +130,7 @@ export async function dashboard(
      from reading_plans p where p.year=c.year and (p.department_id is null or p.department_id=${plans && me.admin ? "c.department" : "(select department_id from members where id=c.owner_id)"}) order by p.department_id nulls last limit 1)`
         : "null"
     } plan,
-    ${home || plans || (reading && !chapter) ? `coalesce((select json_agg(distinct e.book_id||'-'||e.chapter) from reading_sheets s join reading_events e on e.sheet_id=s.id where s.member_id=c.owner_id and s.year=c.year and e.voided_at is null),'[]')` : "'[]'::json"} completed,
+    ${home || plans || (reading && !chapter) ? `coalesce((select json_agg(distinct e.book_id||'-'||e.chapter) from reading_sheets s cross join lateral (select * from reading_chapter_counts where sheet_id=s.id offset 0) e where s.member_id=c.owner_id and s.year=c.year),'[]')` : "'[]'::json"} completed,
     (select json_agg(y order by y.year desc) from (select year,closed from reading_years) y) years,
     ${proxy ? `(select row_to_json(a) from (select ${personFields} from members m where m.id=c.owner_id) a)` : "null"} person,
     ${
@@ -184,8 +184,7 @@ export async function dashboard(
       cross join lateral (
        select count(*) count,coalesce(sum(times),0) total,count(*) filter(where book_id<=39) ot,
         case when count(*)=1189 then min(times) else 0 end rounds
-       from (select book_id,chapter,count(*) times from reading_events
-         where sheet_id=s.id and voided_at is null group by book_id,chapter) ch
+       from reading_chapter_counts ch where ch.sheet_id=s.id
       ) st
       where s.member_id=c.owner_id and s.year=c.year
       order by s.archived,s.created_at,s.id
@@ -194,20 +193,19 @@ export async function dashboard(
     ${
       sheetId && (full || !chapter)
         ? `coalesce((select json_object_agg(a.key,a.times) from (
-      select book_id||'-'||chapter as key,count(*) times from reading_events
-      where sheet_id=c.sheet and voided_at is null group by book_id,chapter
+      select book_id||'-'||chapter as key,times from reading_chapter_counts where sheet_id=c.sheet
     ) a),'{}'::json)`
         : "'{}'::json"
     } counts,
     ${list(
       reading || home,
       `
-      select e.id,e.sheet_id,s.name sheet_name,e.book_id,e.chapter,to_char(e.read_date,'YYYY-MM-DD') date,m.name as by,
+      select e.id,e.sheet_id,s.name sheet_name,e.book_id,e.chapter,e.end_chapter,e.delta,to_char(e.read_date,'YYYY-MM-DD') date,m.name as by,
         case when s.member_id=c.actor then e.reflection end as reflection
       from reading_events e join reading_sheets s on s.id=e.sheet_id join members m on m.id=e.recorded_by
       where s.member_id=c.owner_id and s.year=c.year and e.voided_at is null
         and (c.sheet is null or e.sheet_id=c.sheet)
-        and (c.chapter is null or (e.book_id=c.book and e.chapter=c.chapter))
+        and (c.chapter is null or (e.book_id=c.book and c.chapter between e.chapter and e.end_chapter))
       order by e.read_date desc,e.created_at desc,e.id
       limit ${home ? "4" : "51"} offset $8
     `,

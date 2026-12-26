@@ -1,6 +1,10 @@
 -- 구리청년 성경읽기 · npm run db:sql
 -- 기존 DB의 읽기 기록으로 연간 집계표를 채우고 자동 갱신합니다.
 begin;
+do $install$
+begin
+ if to_regclass('youth.reading_chapter_counts') is null then
+   execute $legacy$
 -- Run in one transaction. Keep existing writes out only while installing and backfilling.
 set local lock_timeout = '5s';
 lock table youth.member_reading_years, youth.reading_events in share row exclusive mode;
@@ -150,4 +154,11 @@ begin
     raise exception '읽기 기록과 집계가 일치하지 않습니다.';
   end if;
 end $verify$;
+$legacy$;
+ else
+   perform pg_advisory_xact_lock(734210);
+   perform youth.refresh_readers(null);
+ end if;
+end
+$install$;
 commit;

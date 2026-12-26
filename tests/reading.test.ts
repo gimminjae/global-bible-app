@@ -137,23 +137,96 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     assert.equal(my(await get(plain)).total, 4);
     await change(plain, { ...edit, archived: false });
   });
-  await t.test("동시 취소 시 한 번만 반영, 날짜 정정, 장별 조회", async () => {
-    const sheet = await get(plain, "sheet=" + second + "&book=1&chapter=3");
-    assert.equal(sheet.entries.length, 1);
-    const c = { type: "void", entry: sheet.entries[0].id };
+  const minus = (
+    sheet: string,
+    book: number,
+    chapter: number,
+    expected = 1,
+    count = 1,
+    y = year,
+  ) => ({
+    type: "readingBatch",
+    member,
+    year: y,
+    sheets: [
+      {
+        id: sheet,
+        additions: [],
+        decrements: [{ book, chapter, expected, count }],
+      },
+    ],
+  });
+  await t.test(
+    "연속 범위는 물리적으로 한 행, 건너뛴 장은 분리, 이전 수정·취소 명령 거절",
+    async () => {
+      const current = await get(plain, "sheet=" + first + "&book=1&chapter=2");
+      assert.deepEqual(
+        current.entries.map((e) => [e.chapter, e.end_chapter]),
+        [[1, 2]],
+      );
+      assert.equal((await get(plain, "sheet=" + second)).entries.length, 2);
+      const actual = await transaction(
+        (db) =>
+          db.all(
+            "select chapter,end_chapter from reading_events where sheet_id=$1",
+            [first],
+          ),
+        true,
+      );
+      assert.deepEqual(actual, [{ chapter: 1, end_chapter: 2 }]);
+      for (const type of ["void", "correct"]) {
+        const cmd = { type, entry: current.entries[0].id, date: today() };
+        assert.equal(
+          input.safeParse({ requestId: randomUUID(), command: cmd }).success,
+          false,
+        );
+        assert.equal(
+          input.safeParse({
+            requestId: randomUUID(),
+            command: {
+              type: "readingBatch",
+              member,
+              year,
+              sheets: [{ id: first, additions: [], changes: [cmd] }],
+            },
+          }).success,
+          false,
+        );
+      }
+      await assert.rejects(
+        transaction((db) =>
+          db.all(
+            "update reading_events set reflection=null where sheet_id=$1",
+            [first],
+          ),
+        ),
+        /permission denied/,
+      );
+    },
+  );
+  await t.test("동시 차감, 중복 차감 및 0회 미만 방지", async () => {
+    const c = minus(second, 1, 3);
     const outcomes = await Promise.allSettled([
       change(plain, c),
       change(plain, c),
     ]);
     assert.equal(outcomes.filter((r) => r.status === "fulfilled").length, 1);
-    const after = await get(plain);
+    await assert.rejects(change(plain, c), denies(409));
+    await assert.rejects(change(plain, minus(second, 1, 1, 1, 2)), denies(400));
+    const part = c.sheets[0];
+    await assert.rejects(
+      change(plain, {
+        ...c,
+        sheets: [
+          { ...part, decrements: [...part.decrements, ...part.decrements] },
+        ],
+      }),
+      denies(400),
+    );
+    const after = await get(plain, "sheet=" + second);
+    assert.equal(after.counts["1-3"], undefined);
     assert.equal(my(after).count, 2);
-    await change(plain, {
-      type: "correct",
-      entry: after.entries[0].id,
-      date: year + "-01-01",
-    });
-    assert.equal(my(await get(plain)).total, 3);
+    assert.equal(my(after).total, 3);
   });
   await t.test("집계에서 제외해도 개인 기록은 유지된다", async () => {
     const eligibility = {
@@ -171,7 +244,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     await change(admin, { ...eligibility, included: true }, "다시 포함");
   });
   await t.test(
-    "회차별 묵상과 개인 이력, 대리 수정 시 비공개 및 내용 보존",
+    "회차별 묵상과 개인 이력, 차감 시 비공개 및 내용 보존",
     async () => {
       const note = "묵상 첫 줄\n주어진 하루에 감사하기";
       const range = {
@@ -195,7 +268,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       const saved = await get(plain);
       assert.equal(
         saved.entries.filter((e) => e.reflection === note).length,
-        2,
+        1,
       );
       assert.equal(saved.logs[0].reflection, note);
       assert.ok(!JSON.stringify(saved.logs[0].detail).includes("묵상 첫 줄"));
@@ -207,11 +280,6 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       const [repeat, original] = await chapter();
       assert.equal(repeat.reflection, "두 번째 묵상");
       assert.equal(original.reflection, note);
-      const correct = {
-        type: "correct",
-        entry: original.id,
-        date: year + "-01-01",
-      };
       for (const token of [editor, admin]) {
         const proxy = await get(
           token,
@@ -220,28 +288,26 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         assert.equal(proxy.entries.length, 2);
         assert.ok(proxy.entries.every((e) => e.reflection === null));
         assert.ok(!JSON.stringify(proxy).includes("묵상 첫 줄"));
-        await assert.rejects(
-          change(token, { ...correct, reflection: "" }, "정정"),
-          denies(403),
-        );
       }
-      await change(admin, correct, "읽은 날짜 확인");
-      const corrected = (await chapter()).find((e) => e.id !== repeat.id)!;
-      assert.equal(corrected.reflection, note);
-      assert.equal(corrected.date, correct.date);
-      await change(plain, { ...correct, entry: repeat.id, reflection: "  " });
-      assert.equal(
-        (await chapter()).find((e) => e.id !== corrected.id)?.reflection,
-        null,
-      );
       assert.equal(my(await get(plain)).total, total + 3);
-      for (const e of (await get(plain)).entries.filter(
-        (e) => e.book_id === 66,
-      ))
-        await change(plain, { type: "void", entry: e.id });
+      const cmd = minus(first, 66, 21, 2, 2);
+      cmd.sheets[0].decrements.push({
+        book: 66,
+        chapter: 20,
+        expected: 1,
+        count: 1,
+      });
+      await change(plain, cmd);
       const cleared = await get(plain);
-      assert.ok(cleared.logs.every((l) => l.reflection === null));
       assert.equal(my(cleared).total, total);
+      assert.equal(
+        cleared.entries.find((e) => e.id === original.id)?.reflection,
+        note,
+      );
+      assert.ok(cleared.logs.some((l) => l.reflection === note));
+      assert.ok(
+        cleared.entries.some((e) => e.delta === -2 && e.chapter === 21),
+      );
     },
   );
   await t.test(
@@ -284,23 +350,15 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       }
       const proxy = await get(editor, "member=" + member);
       assert.ok(!JSON.stringify(proxy).includes("묵상"));
-      const entries = saved.entries.filter((e) => e.reflection);
+      const entries = saved.entries.filter(
+        (e) => e.reflection && [1, 40].includes(e.book_id),
+      );
       assert.equal(entries.length, 3);
-      for (const e of entries.filter((e) => e.book_id === 1))
-        await change(plain, { type: "void", entry: e.id });
+      for (const e of entries)
+        await change(plain, minus(first, e.book_id, e.chapter));
       const after = await get(plain);
-      assert.equal(
-        after.logs.find((l) => l.detail.bookId === 1)?.reflection,
-        null,
-      );
-      assert.equal(
-        after.logs.find((l) => l.detail.bookId === 40)?.reflection,
-        "마태복음 묵상",
-      );
-      await change(plain, {
-        type: "void",
-        entry: entries.find((e) => e.book_id === 40)!.id,
-      });
+      assert.equal(my(after).total, total);
+      assert.ok(after.logs.some((l) => l.reflection === "마태복음 묵상"));
     },
   );
   await t.test("연도 재개설, 마감 권한 및 관리자 정정", async () => {
@@ -314,13 +372,13 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     assert.equal((await get(plain)).sheets.length, 2);
   });
   await t.test(
-    "읽기표 생성·변경, 같은 장의 추가·정정·취소를 한 트랜잭션에서 처리한다",
+    "읽기표 생성·변경, 같은 장의 추가·차감를 한 트랜잭션에서 처리한다",
     async () => {
       const sheet = (await get(plain)).sheets.find((s) => s.id === first)!;
       const newId = randomUUID();
       const firstDate = year + "-01-01";
       const initial = (await get(plain, "sheet=" + first)).entries;
-      const [one, two] = initial;
+      const one = initial.find((e) => e.book_id === 1 && e.chapter === 1)!;
       const command = {
         type: "readingBatch",
         member,
@@ -341,15 +399,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
                 reflection: "기존 표 묵상",
               },
             ],
-            changes: [
-              {
-                type: "correct",
-                entry: one.id,
-                date: firstDate,
-                reflection: "정정한 묵상",
-              },
-              { type: "void", entry: two.id },
-            ],
+            decrements: [{ book: 1, chapter: 2, count: 1, expected: 2 }],
           },
           {
             id: newId,
@@ -388,8 +438,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       for (let i = 0; i < 2; i++)
         assert.deepEqual(await change(plain, command, undefined, requestId), {
           added: 2,
-          corrected: 1,
-          voided: 1,
+          decremented: 1,
           created: 1,
           edited: 1,
         });
@@ -400,7 +449,6 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       for (const [action, name, note] of [
         ["읽기 추가", "신규 표", "새 표 묵상"],
         ["읽기 추가", "수정한 표", "기존 표 묵상"],
-        ["읽기 기록 수정", "수정한 표", "정정한 묵상"],
       ]) {
         const l = recent.find(
           (l) => l.action === action && l.detail.sheet === name,
@@ -409,40 +457,23 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         assert.ok(!JSON.stringify(l?.detail).includes(note));
       }
       assert.equal(
-        recent.find((l) => l.action === "읽기 취소")?.reflection,
+        recent.find((l) => l.action === "읽기 차감")?.reflection,
         null,
       );
-      const corrected = saved.entries.find(
-        (e) => e.reflection === "정정한 묵상",
-      )!;
-      const proxy = {
-        type: "readingBatch",
-        member,
-        year,
-        sheets: [
-          {
-            id: first,
-            additions: [],
-            changes: [{ type: "correct", entry: corrected.id, date: today() }],
-          },
-        ],
-      };
+      const proxy = minus(first, 1, 2);
       await assert.rejects(
-        change(
-          admin,
-          { ...proxy, sheets: [{ ...proxy.sheets[0], id: second }] },
-          "부서 정정",
-        ),
+        change(admin, minus(second, 1, 2), "부서 차감"),
         denies(409),
       );
-      await assert.rejects(change(editor, proxy, "정정"), denies(403));
-      await change(admin, proxy, "부서 정정");
+      await assert.rejects(change(editor, proxy, "차감"), denies(403));
+      await assert.rejects(change(admin, proxy), denies(400));
+      await change(admin, proxy, "부서 차감");
       assert.ok(
-        (await get(plain)).entries.some((e) => e.reflection === "정정한 묵상"),
+        (await get(plain)).entries.some((e) => e.reflection === "기존 표 묵상"),
       );
       assert.ok(
         !JSON.stringify(await get(editor, "member=" + member)).includes(
-          "정정한 묵상",
+          "기존 표 묵상",
         ),
       );
       await assert.rejects(change(plain, proxy), denies(409));
@@ -637,7 +668,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     },
   );
   await t.test(
-    "월별 장수, 재독과 날짜 이동, 동점, 취소 및 공개 범위",
+    "월별 장수, 재독 시 최근 날짜부터 차감, 동점 및 공개 범위",
     async () => {
       const y = year - 2;
       await change(admin, { type: "year", year: y, closed: false });
@@ -699,19 +730,32 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       const roster = await detail(editor);
       assert.equal(roster.roster.find((r) => r.id === member)?.monthly, 2);
       assert.ok(roster.roster.every((r) => r.department_id === department));
-      const event = jan.entries.find((e) => e.date.endsWith("01-31"))!;
-      await change(plain, {
-        type: "correct",
-        entry: event.id,
-        date: y + "-02-01",
+      await change(plain, minus(sheet, 1, 1, 2, 1, y));
+      assert.equal(dept(await view(1)).total, 2);
+      assert.equal(dept(await view(2)).total, 2);
+      assert.equal((await view(2)).ownerStats.count, 4);
+      const remove = minus(sheet, 1, 1, 1, 1, y);
+      remove.sheets[0].decrements.push({
+        book: 1,
+        chapter: 2,
+        count: 1,
+        expected: 1,
       });
-      assert.equal(dept(await view(1)).total, 1);
-      assert.equal(dept(await view(2)).total, 4);
-      const next = (await view(2)).entries.find(
-        (e) => e.reflection === "개인 노트" && e.date.endsWith("02-01"),
-      )!;
-      await change(plain, { type: "void", entry: next.id });
-      assert.equal(dept(await view(2)).total, 3);
+      await change(plain, remove);
+      const after = await view(1);
+      assert.equal(dept(after).total, 0);
+      assert.equal(after.ownerStats.count, 2);
+      assert.ok(!after.completed.includes("1-2"));
+      assert.ok(
+        after.entries.some(
+          (e) =>
+            e.delta === -1 &&
+            e.chapter === 1 &&
+            e.end_chapter === 2 &&
+            e.date === y + "-01-31",
+        ),
+      );
+      assert.equal(dept(await view(2)).total, 2);
       await assert.rejects(view(13), denies(400));
       await assert.rejects(
         change(
@@ -817,6 +861,15 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       assert.deepEqual(await change(other, reading), { added: 1189 });
       const saved = await get(other, "sheet=" + sheet);
       assert.equal(saved.sheet?.rounds, 1);
+      const physical = await transaction(
+        (db) =>
+          db.one(
+            "select count(*)::int as rows from reading_events where sheet_id=$1 and reflection is not null",
+            [sheet],
+          ),
+        true,
+      );
+      assert.equal(physical.rows, 66);
       assert.equal(saved.logs.filter((l) => l.reflection).length, 66);
     },
   );

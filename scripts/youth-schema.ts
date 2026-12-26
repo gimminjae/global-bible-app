@@ -11,3 +11,8 @@ insert into youth.reading_years(year) values(2027) on conflict do nothing;
 insert into youth.reading_plans(year,title,days) values
  (2027,'2027 청년회 성경 1독','${JSON.stringify(schedule).replaceAll('],"2027', '],\n"2027')}'::jsonb)
 on conflict do nothing;`;
+
+export const readingRanges = readFileSync(
+  "supabase/migrations/20261226043242_reading_ranges.sql",
+  "utf8",
+);

@@ -18,7 +18,8 @@ const useEdge = test && process.argv.includes("--edge");
 const root = test
   ? mkdtempSync(resolve(tmpdir(), "guri-browser-"))
   : resolve(".local/youth");
-const origin = "http://127.0.0.1:" + (test ? 3211 : 3212);
+const testPort = "3213";
+const origin = "http://127.0.0.1:" + (test ? testPort : 3212);
 mkdirSync(root + "/s3", { recursive: true, mode: 0o700 });
 if (!existsSync(root + "/key"))
   writeFileSync(root + "/key", randomBytes(24).toString("hex"), {
@@ -79,7 +80,7 @@ try {
       "--hostname",
       "127.0.0.1",
       "--port",
-      test ? "3211" : "3212",
+      test ? testPort : "3212",
     ],
     {
       stdio: "inherit",

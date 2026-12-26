@@ -47,7 +47,7 @@ try {
       [year],
     );
     await db.all(
-      `insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by) select s.id,s.year,c.book_id,c.chapter,$1,s.member_id from reading_sheets s cross join bible_chapters c cross join generate_series(1,3) where s.year=$2`,
+      `insert into reading_events(sheet_id,year,book_id,chapter,end_chapter,read_date,recorded_by) select s.id,s.year,c.id,1,c.size,$1,s.member_id from reading_sheets s cross join bible_books c cross join generate_series(1,3) where s.year=$2`,
       [year + "-01-01", year],
     );
   });
@@ -84,7 +84,8 @@ try {
   );
   assert.ok(d.teams.every((t) => t.rank === 1 && t.total === 356700));
   console.log({
-    records: 1070100,
+    chapters: 1070100,
+    ranges: 300 * 66 * 3,
     ms,
     members: d.members.length,
     teams: d.teams.length,

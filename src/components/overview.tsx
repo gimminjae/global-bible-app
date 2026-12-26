@@ -9,7 +9,7 @@ import {
   ChartNoAxesColumn,
 } from "lucide-react";
 import {
-  books,
+  entryLabel,
   percent,
   type Department,
   type Stats,
@@ -247,7 +247,7 @@ export function Home() {
       <div className="mt-5">
         <section className="card pad">
           <div className="between">
-            <h2>최근 읽은 말씀</h2>
+            <h2>최근 읽기 기록</h2>
             <button className="link" onClick={() => go("/reading")}>
               전체 보기 <ChevronRight />
             </button>
@@ -268,9 +268,7 @@ export function Home() {
                 <BookOpen />
               </span>
               <span className="grow">
-                <b>
-                  {books[e.book_id - 1].name} {e.chapter}장
-                </b>
+                <b>{entryLabel(e)}</b>
                 <small>
                   {e.sheet_name}
                   {e.reflection && " · 묵상 기록"}

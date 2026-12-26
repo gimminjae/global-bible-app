@@ -1,25 +1,90 @@
-import { books, type Member } from "../domain/common";
+import { books, chapterRuns, type Member } from "../domain/common";
 import { allowWrite } from "./auth";
 import type { ReadingBatch } from "./commands";
 import { check, type Db } from "./db";
 
 type StoredSheet = { id: string; name: string; archived: boolean };
-type StoredEntry = {
-  id: string;
-  sheet_id: string;
-  book_id: number;
-  chapter: number;
-  date: string;
-  reflection: string | null;
-};
-type Group = {
+type Passage = {
   sheet: string;
   book: number;
-  chapters: number[];
+  first: number;
+  last: number;
   date: string;
   reflection: string | null;
-  offset_index: number;
+  delta: number;
 };
+const stale =
+  "다른 곳에서 읽기표가 변경되었습니다. 새로고침 후 횟수를 확인해 주세요.";
+
+// Sheets are already locked in ID order. This separate statement sees the
+// latest committed balances even if we waited for a concurrent save.
+async function allocateDecrements(db: Db, sheets: ReadingBatch["sheets"]) {
+  const wanted = sheets.flatMap((s) =>
+    s.decrements.map((d) => ({ ...d, sheet: s.id })),
+  );
+  const allocations = new Map<
+    string,
+    { book: number; date: string; delta: number; chapters: number[] }[]
+  >();
+  if (!wanted.length) return allocations;
+  const key = (d: { sheet: string; book: number; chapter: number }) =>
+    [d.sheet, d.book, d.chapter].join(":");
+  check(
+    new Set(wanted.map(key)).size === wanted.length &&
+      wanted.every(
+        (d) => d.chapter <= books[d.book - 1].size && d.count <= d.expected,
+      ),
+    "차감할 장과 횟수를 확인해 주세요.",
+    400,
+  );
+  const rows = await db.all<{
+    sheet: string;
+    book: number;
+    chapter: number;
+    date: string;
+    balance: number;
+  }>(
+    `
+    select w.sheet,w.book,w.chapter,to_char(e.read_date,'YYYY-MM-DD') as date,sum(e.delta)::int as balance
+    from jsonb_to_recordset($1::jsonb) w(sheet uuid,book int,chapter int)
+    join reading_events e on e.sheet_id=w.sheet and e.book_id=w.book
+      and w.chapter between e.chapter and e.end_chapter and e.voided_at is null
+    group by w.sheet,w.book,w.chapter,e.read_date
+    having sum(e.delta)>0 order by e.read_date desc`,
+    [JSON.stringify(wanted)],
+  );
+  const byChapter = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const dates = byChapter.get(key(row)) ?? [];
+    dates.push(row);
+    byChapter.set(key(row), dates);
+  }
+  const groups = new Map<
+    string,
+    { book: number; date: string; delta: number; chapters: number[] }
+  >();
+  for (const d of wanted) {
+    const dates = byChapter.get(key(d)) ?? [];
+    check(dates.reduce((n, r) => n + r.balance, 0) === d.expected, stale, 409);
+    let left = d.count;
+    for (const row of dates) {
+      if (!left) break;
+      const amount = Math.min(left, row.balance);
+      const k = [d.sheet, d.book, row.date, amount].join(":");
+      let group = groups.get(k);
+      if (!group) {
+        group = { book: d.book, date: row.date, delta: -amount, chapters: [] };
+        groups.set(k, group);
+        const list = allocations.get(d.sheet) ?? [];
+        list.push(group);
+        allocations.set(d.sheet, list);
+      }
+      group.chapters.push(d.chapter);
+      left -= amount;
+    }
+  }
+  return allocations;
+}
 
 // The caller owns a single transaction and has reserved the idempotency key.
 // Read, lock and write sets of rows, irrespective of the number of edits.
@@ -32,64 +97,46 @@ export async function applyReadingBatch(
 ) {
   const { member, year, sheets } = batch;
   const ids = sheets.map((s) => s.id);
-  const changed = sheets.flatMap((s) => s.changes.map((e) => e.entry));
   check(
-    new Set(ids).size === ids.length &&
-      new Set(changed).size === changed.length,
-    "같은 읽기표나 기록을 중복으로 수정할 수 없습니다.",
+    new Set(ids).size === ids.length,
+    "같은 읽기표를 중복으로 지정할 수 없습니다.",
     400,
   );
-  const stale =
-    "다른 곳에서 변경된 읽기표나 기록이 있습니다. 변경 내용을 확인해 주세요.";
-  // Lock existing events before their sheets, as older clients do. Only the
-  // owner or an administrator may lock rows, even on a rejected request.
   const owner = await db.one<{
     id: string;
     department_id: string | null;
     closed: boolean;
-    events: StoredEntry[];
     sheets: StoredSheet[];
   }>(
     `with target as materialized (
-       select m.id,m.department_id,r.closed,
-         (m.id=$5 or $6::boolean) allowed
+       select m.id,m.department_id,r.closed,(m.id=$4 or $5::boolean) allowed
        from members m join member_reading_years p on p.member_id=m.id
        join reading_years r on r.year=p.year where m.id=$1 and p.year=$2
-     ), entries as materialized (
-       select e.id,e.sheet_id,e.book_id,e.chapter,to_char(e.read_date,'YYYY-MM-DD') date,e.reflection
-       from reading_events e join reading_sheets s on s.id=e.sheet_id
-       where e.id=any($3::uuid[]) and s.member_id=$1 and s.year=$2 and e.voided_at is null
-         and (select allowed from target)
-       order by e.id for update of e
      ), originals as (
        select id,name,archived from reading_sheets
-       where id=any($4::uuid[]) and member_id=$1 and year=$2
-         and (select allowed from target) and (select count(*) from entries)=cardinality($3::uuid[])
-       order by id for update
+       where id=any($3::uuid[]) and member_id=$1 and year=$2
+         and (select allowed from target) order by id for update
      )
      select t.id,t.department_id,t.closed,
-       coalesce((select json_agg(e) from entries e),'[]') events,
        coalesce((select json_agg(s) from originals s),'[]') sheets
      from target t`,
-    [member, year, changed, ids, me.id, me.admin],
+    [member, year, ids, me.id, me.admin],
   );
   allowWrite(me, owner);
   check(!owner.closed || me.admin, "마감된 연도입니다.");
   if (owner.closed || member !== me.id)
     check(reason, "변경 사유를 입력해 주세요.", 400);
-  const entries = new Map(owner.events.map((e) => [e.id, e]));
-  check(entries.size === changed.length, stale, 409);
   const originals = new Map(owner.sheets.map((s) => [s.id, s]));
   const creates: StoredSheet[] = [],
     edits: StoredSheet[] = [];
-  const groups: Group[] = [];
+  for (const s of sheets)
+    if (s.decrements.length) check(originals.has(s.id), stale, 409);
+  const allocations = await allocateDecrements(db, sheets);
+  const groups: Passage[] = [];
   const logs: { action: string; detail: object }[] = [];
   let added = 0,
-    corrected = 0,
-    voided = 0,
-    index = 0;
-
-  for (const { id, settings, additions, changes } of sheets) {
+    decremented = 0;
+  for (const { id, settings, additions, decrements } of sheets) {
     const original = originals.get(id);
     const creating = settings?.before === null;
     check(creating ? !original : !!original, stale, 409);
@@ -116,7 +163,7 @@ export async function applyReadingBatch(
         log("읽기표 변경", { before: original, after: sheet });
       }
     }
-    if (!additions.length && !changes.length) continue;
+    if (!additions.length && !decrements.length) continue;
     // Edits made before archiving and edits after restoring are saved together.
     check(
       !original?.archived || !sheet.archived,
@@ -134,71 +181,52 @@ export async function applyReadingBatch(
       chapters: number[],
       date: string,
       reflection: string | null,
+      delta: number,
     ) {
       check(
         date.startsWith(year + "-"),
         "읽기표와 같은 연도의 날짜를 선택하세요.",
         400,
       );
-      const firstItem = index + 1;
-      groups.push({
-        sheet: id,
-        book,
+      const firstItem = groups.length + 1;
+      for (const { start, end } of chapterRuns(chapters))
+        groups.push({
+          sheet: id,
+          book,
+          first: start,
+          last: end,
+          date,
+          reflection,
+          delta,
+        });
+      log(delta > 0 ? "읽기 추가" : "읽기 차감", {
+        mutationId,
+        firstItem,
+        lastItem: groups.length,
+        book: books[book - 1].name,
+        bookId: book,
         chapters,
         date,
-        reflection,
-        offset_index: index,
+        ...(delta < 0 ? { times: -delta } : {}),
       });
-      index += chapters.length;
-      return { mutationId, firstItem, lastItem: index };
     }
     for (const b of additions) {
       check(
         member === me.id || b.reflection === undefined,
         "묵상은 본인만 작성할 수 있습니다.",
       );
-      const chapters = [...new Set(b.chapters)];
-      const book = books[b.book - 1];
+      const chapters = [...new Set(b.chapters)].sort((a, b) => a - b);
       check(
-        chapters.every((n) => n <= book.size),
+        chapters.every((n) => n <= books[b.book - 1].size),
         "장 범위를 확인해 주세요.",
         400,
       );
-      const range = insert(b.book, chapters, b.date, b.reflection || null);
+      insert(b.book, chapters, b.date, b.reflection || null, 1);
       added += chapters.length;
-      log("읽기 추가", {
-        ...range,
-        book: book.name,
-        bookId: b.book,
-        chapters,
-        date: b.date,
-      });
     }
-    for (const change of changes) {
-      const e = entries.get(change.entry);
-      check(e && e.sheet_id === id, stale, 409);
-      const detail = {
-        entry: e.id,
-        book: books[e.book_id - 1].name,
-        chapter: e.chapter,
-        before: e.date,
-      };
-      if (change.type === "void") {
-        voided++;
-        log("읽기 취소", { ...detail, after: null });
-      } else {
-        check(
-          member === me.id || change.reflection === undefined,
-          "묵상은 본인만 작성할 수 있습니다.",
-        );
-        const note =
-          change.reflection === undefined
-            ? e.reflection
-            : change.reflection || null;
-        const range = insert(e.book_id, [e.chapter], change.date, note);
-        corrected++;
-        log("읽기 기록 수정", { ...detail, ...range, after: change.date });
-      }
+    for (const g of allocations.get(id) ?? []) {
+      insert(g.book, g.chapters, g.date, null, g.delta);
+      decremented -= g.chapters.length * g.delta;
     }
   }
   // No writes until every target, date, book and editor has been validated.
@@ -209,23 +237,21 @@ export async function applyReadingBatch(
      ), edited as (
        update reading_sheets s set name=b.name,archived=b.archived
        from jsonb_to_recordset($4::jsonb) as b(id uuid,name text,archived boolean) where s.id=b.id
-     ), removed as (
-       update reading_events set voided_at=now(),voided_by=$5,reflection=null where id=any($6::uuid[])
      ), added as (
-       insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by,mutation_id,item_index,reflection)
-       select b.sheet,$2,b.book,n.chapter,b.date,$5,$7,b.offset_index+n.ord,b.reflection
-       from jsonb_to_recordset($8::jsonb) as b(sheet uuid,book int,chapters int[],date date,reflection text,offset_index int)
-       cross join lateral unnest(b.chapters) with ordinality n(chapter,ord)
+       insert into reading_events(sheet_id,year,book_id,chapter,end_chapter,read_date,recorded_by,mutation_id,item_index,reflection,delta)
+       select b.sheet,$2,b.book,b.first,b.last,b.date,$5,$6,b.idx,b.reflection,b.delta
+       from rows from (jsonb_to_recordset($7::jsonb) as
+         (sheet uuid,book int,first int,last int,date date,reflection text,delta int))
+       with ordinality b(sheet,book,first,last,date,reflection,delta,idx)
      )
      insert into audit_logs(actor,target,department_id,action,reason,detail)
-     select $5,$1,$9,action,$10,detail from jsonb_to_recordset($11::jsonb) as l(action text,detail jsonb)`,
+     select $5,$1,$8,action,$9,detail from jsonb_to_recordset($10::jsonb) as l(action text,detail jsonb)`,
     [
       member,
       year,
       JSON.stringify(creates),
       JSON.stringify(edits),
       me.id,
-      changed,
       mutationId,
       JSON.stringify(groups),
       owner.department_id,
@@ -233,11 +259,5 @@ export async function applyReadingBatch(
       JSON.stringify(logs),
     ],
   );
-  return {
-    added,
-    corrected,
-    voided,
-    created: creates.length,
-    edited: edits.length,
-  };
+  return { added, decremented, created: creates.length, edited: edits.length };
 }

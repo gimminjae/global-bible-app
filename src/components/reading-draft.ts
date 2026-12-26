@@ -1,22 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { today, type Entry, type Sheet } from "@/domain/common";
+import { today, type Sheet } from "@/domain/common";
 import type { ReadingBatch } from "@/server/commands";
 import { useApp } from "./ui";
 
 type Part = ReadingBatch["sheets"][number];
 type BookDraft = { chapters: number[]; reflection: string };
-type EntryDraft = {
-  original: Entry;
-  date: string;
-  reflection: string | null;
-  voided: boolean;
-};
+type Decrement = Part["decrements"][number];
 type SheetDraft = {
   settings?: Part["settings"];
   date: string;
   byDate: Record<string, Record<number, BookDraft>>;
   planDate?: string;
-  entries: Record<string, EntryDraft>;
+  decrements: Record<string, Decrement>;
 };
 type Drafts = Record<string, SheetDraft>;
 export const emptyBook: BookDraft = { chapters: [], reflection: "" };
@@ -36,7 +31,7 @@ export function useReadingDraft() {
         ? view.day
         : [today(), year + "-12-31"].sort()[0],
     byDate: {},
-    entries: {},
+    decrements: {},
   };
   function update(id: string, edit: (prev: SheetDraft) => SheetDraft) {
     setDrafts((prev) => ({ ...prev, [id]: edit(prev[id] ?? blank) }));
@@ -160,21 +155,35 @@ export function useReadingDraft() {
       };
     });
   }
-  function editEntry(
-    original: Entry,
-    next?: Pick<EntryDraft, "date" | "reflection" | "voided">,
-  ) {
-    update(original.sheet_id, (prev) => {
-      const entries = { ...prev.entries };
-      if (
-        !next ||
-        (!next.voided &&
-          next.date === original.date &&
-          next.reflection === original.reflection)
-      )
-        delete entries[original.id];
-      else entries[original.id] = { original, ...next };
-      return { ...prev, entries };
+  // Minus first unselects an unsaved addition. Persisted reads are never edited.
+  function adjust(book: number, chapter: number, direction: 1 | -1) {
+    const key = book + "-" + chapter;
+    update(sheet!.id, (prev) => {
+      const books = prev.byDate[prev.date] ?? {};
+      const current = books[book] ?? emptyBook;
+      const selected = current.chapters.includes(chapter);
+      const pending = prev.decrements[key];
+      if (!selected && (direction === -1 || pending)) {
+        const expected =
+          pending?.expected ??
+          (data.sheet?.id === sheet!.id ? (data.counts[key] ?? 0) : 0);
+        const count = (pending?.count ?? 0) - direction;
+        if (count < 0 || count > expected) return prev;
+        const decrements = { ...prev.decrements };
+        if (!count) delete decrements[key];
+        else decrements[key] = { book, chapter, expected, count };
+        return { ...prev, decrements };
+      }
+      const chapters = selected
+        ? current.chapters.filter((n) => n !== chapter)
+        : [...current.chapters, chapter].sort((a, b) => a - b);
+      return {
+        ...prev,
+        byDate: {
+          ...prev.byDate,
+          [prev.date]: { ...books, [book]: { ...current, chapters } },
+        },
+      };
     });
   }
 
@@ -186,9 +195,10 @@ export function useReadingDraft() {
   };
   let count = 0,
     other = 0,
+    removed = 0,
     orphan = 0;
   for (const [id, part] of Object.entries(drafts)) {
-    const { settings, entries } = part;
+    const { settings } = part;
     const additions: Part["additions"] = [];
     for (const [date, books] of Object.entries(part.byDate))
       for (const [book, { chapters, reflection }] of Object.entries(books)) {
@@ -205,21 +215,13 @@ export function useReadingDraft() {
             me.id === owner.id ? reflection.trim() || undefined : undefined,
         });
       }
-    const changes = Object.values(entries).map((e): Part["changes"][number] =>
-      e.voided
-        ? { type: "void", entry: e.original.id }
-        : {
-            type: "correct",
-            entry: e.original.id,
-            date: e.date,
-            reflection: me.id === owner.id ? (e.reflection ?? "") : undefined,
-          },
-    );
-    other += Number(!!settings) + changes.length;
-    if (settings || additions.length || changes.length)
-      command.sheets.push({ id, settings, additions, changes });
+    const decrements = Object.values(part.decrements);
+    removed += decrements.reduce((n, d) => n + d.count, 0);
+    other += Number(!!settings);
+    if (settings || additions.length || decrements.length)
+      command.sheets.push({ id, settings, additions, decrements });
   }
-  const dirty = !!(count || other || orphan);
+  const dirty = !!(count || removed || other || orphan);
   useEffect(() => {
     if (!dirty) return;
     hasDraft.current = { owner: owner.id, year, me: me.id };
@@ -238,6 +240,7 @@ export function useReadingDraft() {
   function discard() {
     if (
       (other ||
+        removed ||
         orphan ||
         Object.values(drafts).some((p) =>
           Object.values(p.byDate).some((books) =>
@@ -282,7 +285,7 @@ export function useReadingDraft() {
         date: part.date,
         planDate: part.planDate,
         byDate,
-        entries: {},
+        decrements: {},
       };
     }
     setDrafts(remaining);
@@ -306,7 +309,8 @@ export function useReadingDraft() {
     configure,
     editBook,
     chooseDate,
-    editEntry,
+    adjust,
+    removed,
     update,
     dirty,
     count,
