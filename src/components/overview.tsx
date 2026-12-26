@@ -1,3 +1,4 @@
+import { ministry } from "@/domain/branding";
 import { useState } from "react";
 import {
   BookOpen,
@@ -205,7 +206,7 @@ function TeamRow({ t, full = false }: { t: Team; full?: boolean }) {
       <div className="grow">
         <div className="between">
           <b>{t.name}</b>
-          <strong style={{ color: "var(--green)" }}>{score(t)}%</strong>
+          <strong style={{ color: "var(--primary)" }}>{score(t)}%</strong>
         </div>
         <Bar value={score(t)} color={t.color} />
         {full && (
@@ -332,7 +333,7 @@ export function Ranking() {
               value={group}
               onChange={(e) => filter(e.target.value)}
             >
-              <option value="">청년회 전체</option>
+              <option value="">{ministry} 전체</option>
               {d.departments.map((t) => (
                 <option value={t.id} key={t.id}>
                   {t.name}
@@ -372,7 +373,7 @@ export function Departments() {
             <input
               type="color"
               name="color"
-              defaultValue={t?.color || "#0f766e"}
+              defaultValue={t?.color || "#315dc9"}
             />
           </label>
           {d.me.admin && t && (

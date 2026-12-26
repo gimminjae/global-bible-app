@@ -1,4 +1,4 @@
--- 구리청년 성경읽기 · npm run db:sql
+-- 구리교회 교회학교 중고등부 성경읽기 · npm run db:sql
 -- 기존 DB의 연결 권한만 설정합니다. 회원과 읽기 기록은 변경하지 않습니다.
 begin;
 -- The hosted Edge Function uses Supabase's built-in postgres connection.

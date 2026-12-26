@@ -1,3 +1,4 @@
+import { ministry } from "@/domain/branding";
 import {
   type ReactNode,
   createContext,
@@ -95,8 +96,9 @@ export function Brand() {
   return (
     <div className="brand">
       <img src="/icon.svg" alt="" width={38} height={38} />
-      <span>
-        구리청년 <strong>성경읽기</strong>
+      <span className="wordmark">
+        <span>{ministry}</span>
+        <strong>성경읽기</strong>
       </span>
     </div>
   );

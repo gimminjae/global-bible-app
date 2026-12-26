@@ -1,4 +1,4 @@
--- 구리청년 성경읽기 · npm run db:sql
+-- 구리교회 교회학교 중고등부 성경읽기 · npm run db:sql
 -- 중고등부 전용. 기존 읽기표 및 연간 집계가 있는 DB에 한 번 실행합니다.
 begin;
 -- One immutable row per contiguous passage. Run in a transaction, before the new API.

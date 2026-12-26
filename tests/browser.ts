@@ -44,10 +44,17 @@ try {
     // The local server pins NEXT_PUBLIC_APP_ORIGIN to 127.0.0.1, but users also open localhost.
     const local = origin.replace("127.0.0.1", "localhost");
     await p.goto(local);
+    assert.equal(await p.title(), "성경읽기 | 구리교회 교회학교 중고등부");
+    await p.locator(".scenery .brand").getByText("교회학교 중고등부").waitFor();
+    await p.getByText("비밀번호를 잊으셨나요?").click();
+    await p.getByText(/중고등부 관리자/).waitFor();
+    await p.getByText("비밀번호를 잊으셨나요?").click();
     await p.locator("[name=name]").fill("강도윤");
     await p.locator("[name=password]").fill("reading1234");
     await button("로그인").click();
     await heading("강도윤님, 반가워요!");
+    await p.locator("header .brand").getByText("교회학교 중고등부").waitFor();
+    await p.locator("footer").getByText("구리교회 교회학교 중고등부").waitFor();
     await p.reload();
     await heading("강도윤님, 반가워요!");
     assert.equal((await p.request.get(local + "/api/state")).status(), 200);
@@ -124,6 +131,9 @@ try {
         resume();
       }
       await heading("읽기 순위");
+      await p
+        .getByRole("option", { name: "교회학교 중고등부 전체" })
+        .waitFor({ state: "attached" });
       await button("부서").click();
       await heading("부서 현황");
       await button("내 읽기표").click();
@@ -494,7 +504,7 @@ try {
     await button("예시 데이터로 둘러보기").click();
     await p.setViewportSize({ width: 1280, height: 800 });
     await button("관리").click();
-    await heading("청년회 관리");
+    await heading("교회학교 중고등부 관리");
     await fits();
     await button("회원 등록").click();
     await p.locator("dialog [name=name]").fill("새회원");

@@ -1,4 +1,4 @@
--- 구리청년 성경읽기 · npm run db:sql
+-- 구리교회 교회학교 중고등부 성경읽기 · npm run db:sql
 -- 기존 DB의 읽기 기록으로 연간 집계표를 채우고 자동 갱신합니다.
 begin;
 do $install$

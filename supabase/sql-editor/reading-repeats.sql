@@ -1,4 +1,4 @@
--- 구리청년 성경읽기 · npm run db:sql
+-- 구리교회 교회학교 중고등부 성경읽기 · npm run db:sql
 -- 범위 저장 방식이 적용된 중고등부 DB 전용입니다. 기존 이력은 유지합니다.
 begin;
 -- Keep one range row even when the same chapters were read multiple times.

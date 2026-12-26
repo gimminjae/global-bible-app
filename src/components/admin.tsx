@@ -1,3 +1,4 @@
+import { ministry } from "@/domain/branding";
 import { useState } from "react";
 import {
   KeyRound,
@@ -196,7 +197,7 @@ export function Profile() {
         {me.admin && (
           <button className="listrow" onClick={() => go("/admin")}>
             <Users size={18} />
-            <b className="grow">청년회 관리</b>
+            <b className="grow">{ministry} 관리</b>
             <ChevronRight />
           </button>
         )}
@@ -322,7 +323,7 @@ export function Admin() {
   }
   return (
     <>
-      <Title title="청년회 관리">
+      <Title title={`${ministry} 관리`}>
         {tab === "members" && (
           <button className="btn" onClick={() => member()}>
             <Plus />

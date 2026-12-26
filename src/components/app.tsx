@@ -1,4 +1,5 @@
 "use client";
+import { organization } from "@/domain/branding";
 import { useEffect, useState, useRef, useCallback } from "react";
 import {
   BookOpen,
@@ -368,7 +369,7 @@ export default function App({
             <p>
               {mode === "password"
                 ? "첫 로그인입니다. 사용할 비밀번호를 정해 주세요."
-                : "구리교회 청년회에 등록된 이름으로 로그인하세요."}
+                : "구리교회 중고등부에 등록한 이름으로 로그인하세요."}
             </p>
             <form
               key={mode}
@@ -430,7 +431,7 @@ export default function App({
               <>
                 <details>
                   <summary>비밀번호를 잊으셨나요?</summary>
-                  <p>청년회 관리자에게 임시 비밀번호 발급을 요청해 주세요.</p>
+                  <p>중고등부 관리자에게 임시 비밀번호를 요청해 주세요.</p>
                 </details>
                 {demo && (
                   <button
@@ -564,7 +565,7 @@ export default function App({
           <Home />
         )}
         <footer>
-          <span>구리교회 청년회</span>
+          <span>{organization}</span>
           <button onClick={() => void run(reload)}>
             <RotateCw size={14} />
             {new Date(data.updated).toLocaleTimeString("ko-KR", {

@@ -1,3 +1,4 @@
+import { appName } from "../src/domain/branding";
 import { readingRanges, readingRepeats } from "./reading-schema";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { books } from "../src/domain/common";
@@ -21,7 +22,7 @@ mkdirSync(out, { recursive: true });
 const write = (file: string, sql: string) =>
   writeFileSync(
     out + "/" + file,
-    "-- 구리청년 성경읽기 · npm run db:sql\n" + sql.trim() + "\n",
+    `-- ${appName} · npm run db:sql\n` + sql.trim() + "\n",
   );
 
 write(

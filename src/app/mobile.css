@@ -21,7 +21,11 @@
   }
   .scenery {
     background-size: auto 100%;
-    background-position: 55% center;
+    background-position: 74% center;
+  }
+  .scenery:before {
+    top: 28%;
+    width: 25%;
   }
 }
 @media (max-width: 900px) {
@@ -39,7 +43,7 @@
     background: white;
     border-top: 1px solid var(--line);
     z-index: 9;
-    box-shadow: 0 -6px 25px #103a2a04;
+    box-shadow: 0 -6px 25px #10285604;
   }
   nav button {
     flex: 1;
@@ -90,9 +94,9 @@
   .hero:after {
     background: linear-gradient(
       90deg,
-      #e4f3e9 34%,
-      #e4f3e9eb 45%,
-      #e4f3e900 70%
+      #e6f2ff 34%,
+      #e6f2ffeb 45%,
+      #e6f2ff00 70%
     );
   }
   .toast {
@@ -127,22 +131,27 @@
     height: clamp(230px, 34svh, 320px);
     border-radius: 0;
     background-size: cover;
-    background-position: center 38%;
+    background-position: center 37%;
     padding: 23px 24px;
+  }
+  .scenery:before {
+    top: 5%;
+    right: 7%;
+    width: 22%;
   }
   .scenery:after {
     background: linear-gradient(
       153deg,
-      #d3ede5 0%,
+      #d1e9ff 0%,
       #e6f1e1c9 31%,
       transparent 59%
     );
   }
   .verse {
-    margin-top: 17px;
+    margin-top: 20px;
   }
   .verse h1 {
-    font-size: 1.23rem;
+    font-size: clamp(1.04rem, 4.8vw, 1.3rem);
     line-height: 1.48;
   }
   .verse p {
@@ -186,8 +195,13 @@
     width: calc(100% - 34px);
   }
   .brand {
-    font-size: 1.04rem;
-    gap: 7px;
+    gap: 8px;
+  }
+  .wordmark span {
+    font-size: 0.68rem;
+  }
+  .wordmark strong {
+    font-size: 1.07rem;
   }
   .brand img {
     width: 32px;
@@ -237,15 +251,15 @@
   }
   .hero:before {
     left: 0;
-    background-position: 80% 59%;
-    background-size: auto 158%;
+    background-position: 40% 48%;
+    background-size: max(100%, 320px) auto;
   }
   .hero:after {
     background: linear-gradient(
       90deg,
-      #e4f3e9 16%,
-      #e4f3e9ee 35%,
-      #e4f3e91a 74%
+      #e6f2ff 25%,
+      #e6f2fff5 46%,
+      #e6f2ff00 73%
     );
   }
   .hero-inner {
@@ -392,7 +406,10 @@
 }
 @media (min-width: 480px) and (max-width: 730px) {
   .scenery {
-    background-position: 50% 51%;
+    background-position: 50% 47%;
+  }
+  .scenery:before {
+    display: none;
   }
   .verse {
     margin-top: 17px;
@@ -430,7 +447,7 @@
     margin-top: 36px;
   }
   .scenery {
-    background-position: 50% 53%;
+    background-position: 68% 53%;
   }
   .welcome {
     min-height: 750px;

@@ -188,7 +188,7 @@ export async function dashboard(
     ${list(
       logs,
       `
-      select l.id::text id,m.name actor,coalesce(t.name,d.name,'청년회') target,l.reason,l.action,l.detail,
+      select l.id::text id,m.name actor,coalesce(t.name,d.name,'교회학교 중고등부') target,l.reason,l.action,l.detail,
       case when l.target=c.actor and not c.all_logs and l.detail ? 'mutationId' then
         (select e.reflection from reading_events e
          where e.mutation_id=(l.detail->>'mutationId')::uuid and e.voided_at is null
