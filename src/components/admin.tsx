@@ -40,6 +40,7 @@ export function Logs() {
     book: "성경",
     chapters: "장",
     times: "차감 횟수",
+    reads: "읽은 횟수",
     chapter: "장",
     date: "날짜",
     before: "변경 전",

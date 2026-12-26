@@ -228,6 +228,97 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     assert.equal(my(after).count, 2);
     assert.equal(my(after).total, 3);
   });
+  await t.test(
+    "반복 횟수가 같은 범위를 한 행에 저장하고 차감과 재시도 결과를 검증한다",
+    async () => {
+      const initial = await get(plain);
+      const cmd = (counts: unknown) => ({
+        type: "readingBatch",
+        member,
+        year,
+        sheets: [
+          {
+            id: first,
+            additions: [
+              {
+                book: 2,
+                chapters: counts,
+                date: today(),
+                reflection: "다시 읽기",
+              },
+            ],
+            decrements: [],
+          },
+        ],
+      });
+      await assert.rejects(change(plain, cmd({ 41: 2 })), denies(400));
+      for (const invalid of [{}, { "01": 2 }, { "1.5": 2 }, { 0: 1 }])
+        assert.equal(
+          input.safeParse({ requestId: randomUUID(), command: cmd(invalid) })
+            .success,
+          false,
+        );
+      for (const n of [-1, 0, 1.5, 1000001]) {
+        assert.equal(
+          input.safeParse({ requestId: randomUUID(), command: cmd({ 1: n }) })
+            .success,
+          false,
+        );
+      }
+      const payload = cmd({ 1: 3, 2: 3, 3: 3, 4: 1 });
+      const requestId = randomUUID();
+      for (let n = 0; n < 2; n++)
+        assert.deepEqual(await change(plain, payload, undefined, requestId), {
+          added: 10,
+          decremented: 0,
+          created: 0,
+          edited: 0,
+        });
+      const saved = await get(plain, "sheet=" + first);
+      assert.equal(saved.ownerStats.total, initial.ownerStats.total + 10);
+      assert.equal(saved.ownerStats.count, initial.ownerStats.count + 4);
+      assert.equal(dept(saved).total, dept(initial).total + 10);
+      assert.equal(saved.monthly, initial.monthly + 10);
+      assert.deepEqual(
+        [1, 2, 3, 4].map((n) => saved.counts["2-" + n]),
+        [3, 3, 3, 1],
+      );
+      const rows = saved.entries
+        .filter((e) => e.book_id === 2)
+        .sort((a, b) => a.chapter - b.chapter);
+      assert.deepEqual(
+        rows.map((e) => [e.chapter, e.end_chapter, e.delta, e.reflection]),
+        [
+          [1, 3, 3, "다시 읽기"],
+          [4, 4, 1, "다시 읽기"],
+        ],
+      );
+      assert.ok(
+        saved.logs.some(
+          (l) => l.detail.reads === 3 && l.reflection === "다시 읽기",
+        ),
+      );
+      await change(plain, minus(first, 2, 2, 3, 1));
+      const updated = await get(plain, "sheet=" + first);
+      assert.equal(updated.counts["2-2"], 2);
+      assert.equal(updated.monthly, initial.monthly + 9);
+      const clear = minus(first, 2, 1, 3, 3);
+      for (const [chapter, amount] of [
+        [2, 2],
+        [3, 3],
+        [4, 1],
+      ])
+        clear.sheets[0].decrements.push({
+          book: 2,
+          chapter,
+          count: amount,
+          expected: amount,
+        });
+      await change(plain, clear);
+      assert.deepEqual((await get(plain)).ownerStats, initial.ownerStats);
+      assert.equal(dept(await get(plain)).total, dept(initial).total);
+    },
+  );
   await t.test("집계에서 제외해도 개인 기록은 유지된다", async () => {
     const eligibility = {
       type: "participation",
@@ -372,7 +463,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     assert.equal((await get(plain)).sheets.length, 2);
   });
   await t.test(
-    "읽기표 생성·변경, 같은 장의 추가·차감를 한 트랜잭션에서 처리한다",
+    "읽기표 생성·변경, 같은 장의 추가·차감을 한 트랜잭션에서 처리한다",
     async () => {
       const sheet = (await get(plain)).sheets.find((s) => s.id === first)!;
       const newId = randomUUID();

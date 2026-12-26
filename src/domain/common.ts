@@ -113,6 +113,17 @@ export type Dashboard = {
   updated: string;
 };
 
+// Group only chapters with the same multiplicity. Ranges never bridge a gap.
+export function chapterGroups(counts: Record<number, number>) {
+  const groups = new Map<number, number[]>();
+  for (const [chapter, times] of Object.entries(counts)) {
+    const group = groups.get(times) ?? [];
+    group.push(Number(chapter));
+    groups.set(times, group);
+  }
+  return Array.from(groups, ([times, chapters]) => ({ times, chapters }));
+}
+
 export function chapterRuns(numbers: number[]) {
   const runs: { start: number; end: number }[] = [];
   for (const n of [...new Set(numbers)].sort((a, b) => a - b)) {
@@ -131,6 +142,10 @@ export function entryLabel(e: Entry) {
     " " +
     rangeLabel(e.chapter, e.end_chapter ?? e.chapter) +
     "장" +
-    (e.delta < 0 ? " · " + -e.delta + "회 차감" : "")
+    (e.delta < 0
+      ? " · " + -e.delta + "회 차감"
+      : e.delta > 1
+        ? " · " + e.delta + "회"
+        : "")
   );
 }

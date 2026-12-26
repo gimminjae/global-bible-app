@@ -1,4 +1,9 @@
-import { books, chapterRuns, type Member } from "../domain/common";
+import {
+  books,
+  chapterGroups,
+  chapterRuns,
+  type Member,
+} from "../domain/common";
 import { allowWrite } from "./auth";
 import type { ReadingBatch } from "./commands";
 import { check, type Db } from "./db";
@@ -207,7 +212,7 @@ export async function applyReadingBatch(
         bookId: book,
         chapters,
         date,
-        ...(delta < 0 ? { times: -delta } : {}),
+        ...(delta < 0 ? { times: -delta } : delta > 1 ? { reads: delta } : {}),
       });
     }
     for (const b of additions) {
@@ -215,14 +220,24 @@ export async function applyReadingBatch(
         member === me.id || b.reflection === undefined,
         "묵상은 본인만 작성할 수 있습니다.",
       );
-      const chapters = [...new Set(b.chapters)].sort((a, b) => a - b);
+      const counts = Array.isArray(b.chapters)
+        ? Object.fromEntries(b.chapters.map((chapter) => [chapter, 1]))
+        : b.chapters;
       check(
-        chapters.every((n) => n <= books[b.book - 1].size),
+        Object.keys(counts).every((n) => Number(n) <= books[b.book - 1].size),
         "장 범위를 확인해 주세요.",
         400,
       );
-      insert(b.book, chapters, b.date, b.reflection || null, 1);
-      added += chapters.length;
+      for (const group of chapterGroups(counts)) {
+        insert(
+          b.book,
+          group.chapters,
+          b.date,
+          b.reflection || null,
+          group.times,
+        );
+        added += group.chapters.length * group.times;
+      }
     }
     for (const g of allocations.get(id) ?? []) {
       insert(g.book, g.chapters, g.date, null, g.delta);

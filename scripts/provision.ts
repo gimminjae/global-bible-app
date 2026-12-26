@@ -1,4 +1,9 @@
-import { youthSchema, youthSeed, readingRanges } from "./youth-schema";
+import {
+  youthSchema,
+  youthSeed,
+  readingRanges,
+  readingRepeats,
+} from "./youth-schema";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { passwordHash, normalize, connection } from "../src/server/db";
@@ -63,6 +68,7 @@ export async function provision(
       ).rows[0].present
     )
       await db.query(readingRanges);
+    await db.query(readingRepeats);
     await db.query(youthSeed);
     if (localPassword || runtimePassword) {
       const secret = localPassword ?? runtimePassword;

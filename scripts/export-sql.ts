@@ -1,4 +1,9 @@
-import { youthSchema, youthSeed, readingRanges } from "./youth-schema";
+import {
+  youthSchema,
+  youthSeed,
+  readingRanges,
+  readingRepeats,
+} from "./youth-schema";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { books } from "../src/domain/common";
 
@@ -86,6 +91,14 @@ commit;`,
 );
 
 write(
+  "reading-repeats.sql",
+  `-- 범위 저장 방식이 적용된 청년회 DB 전용입니다. 기존 이력은 유지합니다.
+begin;
+${readingRepeats.trim()}
+commit;`,
+);
+
+write(
   "new-project.sql",
   `
 -- 신규 프로젝트 전용. youth 스키마와 youth_app 역할이 없는 DB에서 한 번 실행하세요.
@@ -104,6 +117,7 @@ ${totals}
 
 ${youthSchema}
 ${readingRanges}
+${readingRepeats}
 ${youthSeed}
 
 insert into youth.bible_books (id, code, name, size) values

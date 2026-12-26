@@ -35,7 +35,30 @@ const readingBatch = z
                   .nullable(),
               })
               .optional(),
-            additions: z.array(bookSelection.extend({ date })).max(5000),
+            additions: z
+              .array(
+                bookSelection
+                  .extend({
+                    date,
+                    // Old clients send unique chapter numbers. Counted additions
+                    // use a map so an older API rejects them instead of dropping repeats.
+                    chapters: z.union([
+                      bookSelection.shape.chapters,
+                      z
+                        .record(
+                          z.string().regex(/^[1-9][0-9]{0,2}$/),
+                          z.int().min(1).max(1000000),
+                        )
+                        .refine(
+                          (c) =>
+                            Object.keys(c).length > 0 &&
+                            Object.keys(c).length <= 150,
+                        ),
+                    ]),
+                  })
+                  .strict(),
+              )
+              .max(5000),
             decrements: z
               .array(
                 z

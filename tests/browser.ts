@@ -157,7 +157,7 @@ try {
     await draft.fill("초안");
     await button("창세기 1장 0회").click();
     await button("창세기 4장 0회").click();
-    await button("창세기 4장 1회").click();
+    await button("창세기 4장 1회 차감").click();
     await draft.fill(rangeNote);
     await fits();
     await button("범위 선택").click();
@@ -168,7 +168,7 @@ try {
       await p.screenshot({ path: ".local/reflection-range.png" });
     await button("선택에 추가").click();
     assert.equal(
-      await p.locator(".chapter button[aria-pressed=true]").count(),
+      await p.locator(".chapter button[data-pending=true]").count(),
       3,
     );
     await p.getByLabel("성경 바로 선택").selectOption("40");
@@ -212,19 +212,32 @@ try {
       3,
     );
     console.log(
-      "번호 선택 · 해제 · 범위와 두 권 묵상 편집 중 요청 0회, 5장 저장 1회 · 추가 조회 0회 확인",
+      "번호 추가 · 차감 · 범위와 두 권 묵상 편집 중 요청 0회, 5장 저장 1회 · 추가 조회 0회 확인",
     );
     await p.locator(".inlineDate:not(.dailyDate) input").fill(today());
     await button("창세기 4장 0회").click();
     await button("초기화").click();
     assert.equal(
-      await button("창세기 4장 0회").getAttribute("aria-pressed"),
+      await button("창세기 4장 0회").getAttribute("data-pending"),
       "false",
     );
     await draft.fill("초안");
     assert.ok(await saveReading.isDisabled());
     await draft.fill(note);
-    await button("창세기 1장 1회").click();
+    calls.length = 0;
+    for (const n of [1, 2, 3]) await button("창세기 1장 " + n + "회").click();
+    await button("창세기 1장 4회").waitFor();
+    await button("창세기 1장 1회 차감").click();
+    await button("창세기 1장 3회").waitFor();
+    await p.locator(".reviewSelection").click();
+    await p.getByText("1장 × 2회", { exact: true }).waitFor();
+    await p.locator(".reviewSelection").click();
+    assert.deepEqual(calls, []);
+    assert.equal(
+      (await (await p.request.get(origin + "/api/state")).json()).ownerStats
+        .total,
+      5,
+    );
     if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS) {
       await p.locator(".toast").waitFor({ state: "hidden" });
       await draft.evaluate((el) => el.closest("section")?.scrollIntoView());
@@ -245,18 +258,19 @@ try {
     await p.getByRole("alert").waitFor();
     assert.equal(await draft.inputValue(), note);
     assert.equal(
-      await button("창세기 1장 2회").getAttribute("aria-pressed"),
+      await button("창세기 1장 3회").getAttribute("data-pending"),
       "true",
     );
     await saveReading.click();
     await p.locator(".selectionBar").waitFor({ state: "detached" });
-    await button("창세기 1장 2회").waitFor();
+    await button("창세기 1장 3회").waitFor();
     assert.equal(await draft.inputValue(), "");
     await p.reload();
     await p.getByText(note, { exact: true }).waitFor();
-    await button("창세기 1장 2회").click();
-    await saveReading.click();
-    await p.locator(".selectionBar").waitFor({ state: "detached" });
+    await p.getByText("창세기 1장 · 2회", { exact: true }).waitFor();
+    console.log(
+      "같은 장 3회 추가 후 1회 차감, 응답 유실 재시도와 새로고침 뒤에도 2회만 추가",
+    );
     await button("창세기 1장 3회").waitFor();
     calls.length = 0;
     assert.equal(await button("기록 수정").count(), 0);
@@ -548,6 +562,10 @@ try {
       .locator(".daily")
       .getByRole("button", { name: "출애굽기 3장", exact: true })
       .click();
+    await button("출애굽기 3장 +1회").click();
+    await button("출애굽기 3장 +2회").waitFor();
+    await button("출애굽기 3장 계획에서 1회 차감").click();
+    await button("출애굽기 3장 +1회").waitFor();
     await fits();
     if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS)
       await p.screenshot({ path: ".local/youth-reading.png" });

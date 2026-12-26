@@ -803,7 +803,7 @@ footer {
   color: white;
   border: none;
 }
-.chapter button[aria-pressed="true"] {
+.chapter button[data-pending="true"] {
   background: #e1f5ed;
   color: var(--forest);
   border: 2px solid var(--green);
@@ -1155,7 +1155,7 @@ body:has(.selectionBar) .toast {
   font-size: 0.76rem;
 }
 .dayIcon.currentDay,
-.daily .chip[aria-pressed="true"] {
+.daily .chip[data-pending="true"] {
   background: var(--green);
   color: white;
 }

@@ -6,7 +6,7 @@ import { Client } from "pg";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
-import { readingRanges } from "../scripts/youth-schema";
+import { readingRanges, readingRepeats } from "../scripts/youth-schema";
 
 test("기존 저장 단위와 묵상을 유지하며 연속 구간만 압축한다", async (t) => {
   const password = randomBytes(24).toString("hex");
@@ -40,7 +40,7 @@ test("기존 저장 단위와 묵상을 유지하며 연속 구간만 압축한�
   // Reconstruct a pre-upgrade installation with the same books and triggers.
   const setup = file("new-project");
   assert.ok(setup.includes(readingRanges));
-  await db.query(setup.replace(readingRanges, ""));
+  await db.query(setup.replace(readingRanges, "").replace(readingRepeats, ""));
   await db.query(file("add-reading-totals"));
   await db.query(`
     set search_path=youth,pg_catalog;
@@ -68,6 +68,8 @@ test("기존 저장 단위와 묵상을 유지하며 연속 구간만 압축한�
   const before = await totals();
   assert.deepEqual(before, [{ count: 7, total: 7, dept: 7, monthly: 7 }]);
   await db.query(file("reading-ranges"));
+  await db.query(file("reading-repeats"));
+  await db.query(file("reading-repeats"));
   assert.deepEqual(
     (
       await db.query(

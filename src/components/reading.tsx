@@ -29,6 +29,7 @@ import {
   REFLECTION_LIMIT,
   entryLabel,
   chapterRuns,
+  chapterGroups,
   rangeLabel,
   type Sheet,
   type Dashboard,
@@ -215,7 +216,7 @@ function DailyPlan({ editor }: { editor: ReadingEditor }) {
   const completed = new Set(d.completed);
   const missing = chapters.filter((c) => !completed.has(c.key));
   const picked = ({ book, chapter }: { book: number; chapter: number }) =>
-    !!active.books[book]?.chapters.includes(chapter);
+    !!active.books[book]?.counts[chapter];
   const all = missing.every(picked);
   const writable =
     canWrite(d) && !d.sheet?.archived && active.date.startsWith(d.year + "-");
@@ -225,12 +226,15 @@ function DailyPlan({ editor }: { editor: ReadingEditor }) {
       const numbers = items
         .filter((c) => c.book === book)
         .map((c) => c.chapter);
-      editBook(book, (b) => ({
-        ...b,
-        chapters: remove
-          ? b.chapters.filter((ch) => !numbers.includes(ch))
-          : [...new Set([...b.chapters, ...numbers])].sort((a, b) => a - b),
-      }));
+      editBook(book, (b) => {
+        const counts = { ...b.counts };
+        for (const n of numbers) {
+          if (!remove) counts[n] ??= 1;
+          else if (counts[n] > 1) counts[n]--;
+          else delete counts[n];
+        }
+        return { ...b, counts };
+      });
     }
   }
   const select = (day: string) => chooseDate(day > now ? now : day, day);
@@ -296,19 +300,38 @@ function DailyPlan({ editor }: { editor: ReadingEditor }) {
         )}
       </div>
       <div className="flex flex-wrap gap-2 mt-4">
-        {chapters.map((c) => (
-          <button
-            key={c.key}
-            className="chip"
-            disabled={!writable || busy || completed.has(c.key)}
-            aria-pressed={picked(c)}
-            onClick={() => toggle([c])}
-          >
-            {(completed.has(c.key) || picked(c)) && <Check size={15} />}
-            {books[c.book - 1].name} {c.chapter}장
-            {completed.has(c.key) ? " 완료" : ""}
-          </button>
-        ))}
+        {chapters.map((c) => {
+          const added = active.books[c.book]?.counts[c.chapter] ?? 0;
+          const name = books[c.book - 1].name + " " + c.chapter + "장";
+          return (
+            <div className="flex items-center gap-1" key={c.key}>
+              <button
+                className="chip"
+                disabled={!writable || busy}
+                data-pending={!!added}
+                onClick={() => editor.adjust(c.book, c.chapter, 1)}
+              >
+                {(completed.has(c.key) || added > 0) && <Check size={15} />}
+                {name}
+                {added > 0
+                  ? " +" + added + "회"
+                  : completed.has(c.key)
+                    ? " 완료"
+                    : ""}
+              </button>
+              {writable && added > 0 && (
+                <button
+                  className="icon"
+                  aria-label={name + " 계획에서 1회 차감"}
+                  disabled={busy}
+                  onClick={() => editor.adjust(c.book, c.chapter, -1)}
+                >
+                  <Minus size={16} />
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
       {writable ? (
         <>
@@ -438,12 +461,11 @@ function ChapterGrid({
         const from = Math.min(+f.from, +f.to),
           to = Math.max(+f.from, +f.to);
         const range = Array.from({ length: to - from + 1 }, (_, i) => i + from);
-        update(book, (b) => ({
-          chapters: [...new Set([...b.chapters, ...range])].sort(
-            (a, b) => a - b,
-          ),
-          reflection: own ? f.reflection : "",
-        }));
+        update(book, (b) => {
+          const counts = { ...b.counts };
+          for (const n of range) counts[n] ??= 1;
+          return { counts, reflection: own ? f.reflection : "" };
+        });
       },
     });
   }
@@ -521,9 +543,8 @@ function ChapterGrid({
           "읽기 전용입니다."
         ) : (
           <>
-            장 번호를 눌러 추가하고 <b>−</b>로 한 번씩 줄인 뒤{" "}
-            <b>한 번에 저장</b>을 눌러 주세요. 차감은 최근 읽은 날짜부터
-            적용됩니다. 저장 전에는 장 번호를 눌러 차감을 되돌릴 수 있어요.
+            장 번호를 누를 때마다 1회씩 늘고 <b>−</b>를 누르면 1회씩 줄어듭니다.{" "}
+            <b>한 번에 저장</b>을 누르면 반영됩니다.
           </>
         )}
       </p>
@@ -531,8 +552,14 @@ function ChapterGrid({
         .filter((b) => b.id > 39 === nt)
         .map((b) => {
           const chapters = Array.from({ length: b.size }, (_, i) => i + 1);
-          const saved = chapters.filter((n) => times(b.id, n)).length;
+          const saved = chapters.filter(
+            (n) => times(b.id, n) || editor.pendingReads[b.id + "-" + n],
+          ).length;
           const draft = drafts[b.id] ?? emptyBook;
+          const added = chapters.reduce(
+            (sum, n) => sum + (editor.pendingReads[b.id + "-" + n] ?? 0),
+            0,
+          );
           const reduced = Object.values(editor.active.decrements)
             .filter((x) => x.book === b.id)
             .reduce((n, x) => n + x.count, 0);
@@ -559,10 +586,8 @@ function ChapterGrid({
                     {reduced}회 차감
                   </span>
                 )}
-                {draft.chapters.length > 0 && (
-                  <span className="pendingCount">
-                    {draft.chapters.length}장 선택
-                  </span>
+                {added > 0 && (
+                  <span className="pendingCount">{added}회 추가</span>
                 )}
                 <small>
                   {saved} / {b.size}장
@@ -590,9 +615,9 @@ function ChapterGrid({
                   <div className="chapters">
                     {chapters.map((n) => {
                       const t = times(b.id, n);
-                      const selected = draft.chapters.includes(n);
+                      const extra = editor.pendingReads[b.id + "-" + n] ?? 0;
                       const pending = editor.active.decrements[b.id + "-" + n];
-                      const shown = t + Number(selected);
+                      const shown = t + extra;
                       return (
                         <div
                           className={pending ? "chapter reducing" : "chapter"}
@@ -601,12 +626,12 @@ function ChapterGrid({
                           <button
                             disabled={busy || locked}
                             className={t ? "read" : ""}
-                            aria-pressed={selected}
+                            data-pending={extra > 0}
                             aria-label={b.name + " " + n + "장 " + shown + "회"}
                             onClick={() => editor.adjust(b.id, n, 1)}
                           >
                             {n}
-                            {selected && (
+                            {extra > 0 && (
                               <Check
                                 className="chapterCheck"
                                 size={16}
@@ -863,13 +888,20 @@ function ReadingBar({ editor }: { editor: ReadingEditor }) {
     }[] = [];
     for (const [date, booksOnDate] of Object.entries(part.byDate))
       for (const [key, b] of Object.entries(booksOnDate)) {
-        if (!b.chapters.length && !b.reflection.trim()) continue;
+        const groups = chapterGroups(b.counts);
+        if (!groups.length && !b.reflection.trim()) continue;
         const book = Number(key);
         items.push({
           title: date.slice(5).replace("-", ".") + " " + books[book - 1].name,
           date,
-          label: b.chapters.length
-            ? chapterRanges(b.chapters)
+          label: groups.length
+            ? groups
+                .map(
+                  ({ chapters, times }) =>
+                    chapterRanges(chapters) +
+                    (times > 1 ? " × " + times + "회" : ""),
+                )
+                .join(" · ")
             : "장을 선택하면 묵상이 저장됩니다",
           book,
           note: !!b.reflection.trim(),
@@ -921,7 +953,7 @@ function ReadingBar({ editor }: { editor: ReadingEditor }) {
     );
   });
   const primary = count
-    ? count + "장 선택"
+    ? count + "회 추가"
     : removed
       ? removed + "회 차감"
       : other
@@ -956,7 +988,7 @@ function ReadingBar({ editor }: { editor: ReadingEditor }) {
               {d.owner.name} · {d.year}년 · 읽기표 {command.sheets.length}개
             </p>
             <p className="muted">
-              추가 {count}장 · 차감 {removed}회 · 설정 변경 {other}건
+              추가 {count}회 · 차감 {removed}회 · 설정 변경 {other}건
             </p>
             <p className="muted">
               이번에 저장하는 모든 변경에 같은 사유가 기록됩니다.
