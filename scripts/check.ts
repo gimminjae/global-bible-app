@@ -26,7 +26,9 @@ async function checkDB() {
     const catalog = await c.query(
       "select id,code,name,size from youth.bible_books order by id",
     );
-    await c.query("select reflection from youth.reading_events limit 0");
+    await c.query(
+      "select reflection,end_chapter,delta from youth.reading_events limit 0",
+    );
     if (
       rows[0].role !== "youth_app" ||
       rows[0].chapters !== 1189 ||

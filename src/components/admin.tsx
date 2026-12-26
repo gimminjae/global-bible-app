@@ -11,7 +11,13 @@ import {
   Search,
   ChevronRight,
 } from "lucide-react";
-import { currentYear, type Dashboard, type Audit } from "@/domain/common";
+import {
+  chapterRuns,
+  rangeLabel,
+  currentYear,
+  type Dashboard,
+  type Audit,
+} from "@/domain/common";
 import {
   api,
   useApp,
@@ -33,6 +39,8 @@ export function Logs() {
     sheet: "읽기표",
     book: "성경",
     chapters: "장",
+    times: "차감 횟수",
+    reads: "읽은 횟수",
     chapter: "장",
     date: "날짜",
     before: "변경 전",
@@ -62,7 +70,11 @@ export function Logs() {
               ? "예"
               : "아니요"
             : Array.isArray(v)
-              ? v.join(", ")
+              ? k === "chapters" && v.every(Number.isInteger)
+                ? chapterRuns(v)
+                    .map((r) => rangeLabel(r.start, r.end))
+                    .join(", ")
+                : v.join(", ")
               : v && typeof v === "object"
                 ? describe(v as Audit["detail"])
                 : (d.departments.find((t) => t.id === v)?.name ??

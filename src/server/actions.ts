@@ -67,7 +67,7 @@ export async function execute(
         }>(
           "select current_user as role,(select count(*)::int from bible_books) books,(select count(*)::int from bible_chapters) chapters",
         );
-        await db.all(`select e.reflection,t.rounds,d.participants
+        await db.all(`select e.reflection,e.end_chapter,e.delta,t.rounds,d.participants
           from reading_events e, member_reading_totals t, department_reading_totals d limit 0`);
         check(
           row.role === "youth_app" && row.books === 66 && row.chapters === 1189,

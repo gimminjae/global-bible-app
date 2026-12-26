@@ -1,3 +1,4 @@
+import { readingRanges, readingRepeats } from "./reading-schema";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { books } from "../src/domain/common";
 
@@ -60,9 +61,36 @@ write(
   `
 -- 기존 DB의 읽기 기록으로 연간 집계표를 채우고 자동 갱신합니다.
 begin;
+do $install$
+begin
+ if to_regclass('youth.reading_chapter_counts') is null then
+   execute $legacy$
 ${totals}
+$legacy$;
+ else
+   perform pg_advisory_xact_lock(734210);
+   perform youth.refresh_readers(null);
+ end if;
+end
+$install$;
 commit;
 `,
+);
+
+write(
+  "reading-ranges.sql",
+  `-- 중고등부 전용. 기존 읽기표 및 연간 집계가 있는 DB에 한 번 실행합니다.
+begin;
+${readingRanges.trim()}
+commit;`,
+);
+
+write(
+  "reading-repeats.sql",
+  `-- 범위 저장 방식이 적용된 중고등부 DB 전용입니다. 기존 이력은 유지합니다.
+begin;
+${readingRepeats.trim()}
+commit;`,
 );
 
 write(
@@ -81,6 +109,9 @@ ${reflections}
 ${edgeRole}
 
 ${totals}
+
+${readingRanges}
+${readingRepeats}
 
 insert into youth.bible_books (id, code, name, size) values
   (${catalog});

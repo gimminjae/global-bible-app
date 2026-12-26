@@ -35,27 +35,48 @@ const readingBatch = z
               })
               .optional(),
             additions: z
-              .array(bookSelection.extend({ date }))
-              .max(books.length),
-            changes: z
               .array(
-                z.discriminatedUnion("type", [
-                  z
-                    .object({
-                      type: z.literal("correct"),
-                      entry: id,
-                      date,
-                      reflection,
-                    })
-                    .strict(),
-                  z.object({ type: z.literal("void"), entry: id }).strict(),
-                ]),
+                bookSelection
+                  .extend({
+                    date,
+                    // Old clients send unique chapter numbers. Counted additions
+                    // use a map so an older API rejects them instead of dropping repeats.
+                    chapters: z.union([
+                      bookSelection.shape.chapters,
+                      z
+                        .record(
+                          z.string().regex(/^[1-9][0-9]{0,2}$/),
+                          z.int().min(1).max(1000000),
+                        )
+                        .refine(
+                          (c) =>
+                            Object.keys(c).length > 0 &&
+                            Object.keys(c).length <= 150,
+                        ),
+                    ]),
+                  })
+                  .strict(),
               )
               .max(5000),
+            decrements: z
+              .array(
+                z
+                  .object({
+                    book: z.int().min(1).max(books.length),
+                    chapter: z.int().positive(),
+                    count: z.int().positive().max(1000000),
+                    expected: z.int().positive(),
+                  })
+                  .strict(),
+              )
+              .max(1189)
+              .default([]),
+            // Only empty legacy change lists are compatible. History is read-only.
+            changes: z.tuple([]).optional(),
           })
           .strict()
           .refine(
-            (s) => !!s.settings || s.additions.length + s.changes.length > 0,
+            (s) => !!s.settings || s.additions.length + s.decrements.length > 0,
           ),
       )
       .min(1)
@@ -88,8 +109,6 @@ const command = z.discriminatedUnion("type", [
     date,
     selections: z.array(bookSelection).min(1).max(books.length),
   }),
-  z.object({ type: z.literal("void"), entry: id }),
-  z.object({ type: z.literal("correct"), entry: id, date, reflection }),
   z.object({
     type: z.literal("department"),
     id: id.optional(),
@@ -314,19 +333,6 @@ async function handle(
     );
     return {};
   }
-  const existing =
-    "entry" in c
-      ? await db.one<{
-          sheet_id: string;
-          date: string;
-          book_id: number;
-          chapter: number;
-          reflection: string | null;
-        }>(
-          "select sheet_id,to_char(read_date,'YYYY-MM-DD') date,book_id,chapter,reflection from reading_events where id=$1 and voided_at is null for update",
-          [c.entry],
-        )
-      : null;
   const sheet =
     c.type === "sheet"
       ? null
@@ -338,7 +344,7 @@ async function handle(
           name: string;
         }>(
           "select id,member_id,year,archived,name from reading_sheets where id=$1 for update",
-          ["sheet" in c ? c.sheet : existing?.sheet_id],
+          [c.sheet],
         );
   const member = c.type === "sheet" ? c.member : sheet!.member_id;
   const y = c.type === "sheet" ? c.year : sheet!.year;
@@ -351,8 +357,6 @@ async function handle(
     [member, y],
   );
   allowOwner(me, owner);
-  if (c.type === "correct" && c.reflection !== undefined)
-    check(member === me.id, "묵상은 본인만 작성할 수 있습니다.");
   check(!owner.closed || me.admin, "마감된 연도입니다.");
   if (owner.closed || member !== me.id) reasonRequired(reason);
   const record = (action: string, info: object) =>
@@ -379,99 +383,32 @@ async function handle(
     await record("읽기표 변경", { before: sheet, after: c });
     return {};
   }
-  check(sheet && !sheet.archived, "보관한 읽기표를 먼저 복원하세요.", 409);
-  if ("date" in c)
-    check(
-      c.date.startsWith(y + "-"),
-      "읽기표와 같은 연도의 날짜를 선택하세요.",
-      400,
-    );
-  if (c.type === "read" || c.type === "readBatch") {
-    const selections = c.type === "read" ? [c] : c.selections;
-    check(
-      new Set(selections.map((s) => s.book)).size === selections.length,
-      "같은 책은 한 번만 선택해 주세요.",
-      400,
-    );
-    const groups = selections.map(({ book, chapters, reflection }) => {
-      check(
-        member === me.id || reflection === undefined,
-        "묵상은 본인만 작성할 수 있습니다.",
-      );
-      const b = books[book - 1];
-      check(
-        chapters.every((n) => n <= b.size),
-        "장 범위를 확인해 주세요.",
-        400,
-      );
-      return {
-        book,
-        name: b.name,
-        chapters: [...new Set(chapters)],
-        reflection: reflection || null,
-      };
-    });
-    // Expand once in Postgres. Each book gets its own audit row, without any private text.
-    await db.all(
-      `with selection as (
-        select * from jsonb_to_recordset($1::jsonb) as b(book int, name text, chapters int[], reflection text)
-      ), added as (
-        insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by,mutation_id,item_index,reflection)
-        select $2,$3,b.book,n,$4,$5,$6,row_number() over (order by b.book,n),b.reflection
-        from selection b cross join lateral unnest(b.chapters) n
-      )
-      insert into audit_logs(actor,target,department_id,action,reason,detail)
-      select $5,$7,$8,'읽기 추가',$9,$10::jsonb || jsonb_build_object('bookId',book,'book',name,'chapters',chapters)
-      from selection`,
-      [
-        JSON.stringify(groups),
-        sheet.id,
-        y,
-        c.date,
-        me.id,
-        mid,
-        member,
-        owner.department_id,
-        reason,
+  // Older clients can still submit a single book or a selection of books.
+  const selections = c.type === "read" ? [c] : c.selections;
+  const { added } = await applyReadingBatch(
+    db,
+    me,
+    {
+      type: "readingBatch",
+      member,
+      year: y,
+      sheets: [
         {
-          year: y,
-          sheet: sheet.name,
-          sheetId: sheet.id,
-          mutationId: mid,
-          date: c.date,
+          id: c.sheet,
+          additions: selections.map(({ book, chapters, reflection }) => ({
+            book,
+            chapters,
+            reflection,
+            date: c.date,
+          })),
+          decrements: [],
         },
       ],
-    );
-    return { added: groups.reduce((sum, b) => sum + b.chapters.length, 0) };
-  }
-  check(existing);
-  await db.all(
-    "update reading_events set voided_at=now(),voided_by=$1,reflection=null where id=$2",
-    [me.id, c.entry],
+    },
+    mid,
+    reason,
   );
-  if (c.type === "correct")
-    await db.all(
-      "insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by,mutation_id,reflection) values($1,$2,$3,$4,$5,$6,$7,$8)",
-      [
-        sheet.id,
-        y,
-        existing.book_id,
-        existing.chapter,
-        c.date,
-        me.id,
-        mid,
-        c.reflection === undefined ? existing.reflection : c.reflection || null,
-      ],
-    );
-  await record(c.type === "correct" ? "읽기 기록 수정" : "읽기 취소", {
-    mutationId: mid,
-    entry: c.entry,
-    book: books[existing.book_id - 1].name,
-    chapter: existing.chapter,
-    before: existing.date,
-    after: "date" in c ? c.date : null,
-  });
-  return {};
+  return { added };
 }
 export async function mutate(db: Db, me: Member, body: Body) {
   const hash = digest(

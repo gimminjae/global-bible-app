@@ -1,3 +1,4 @@
+import { readingRanges, readingRepeats } from "./reading-schema";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { passwordHash, normalize, connection } from "../src/server/db";
@@ -49,6 +50,15 @@ export async function provision(
           "utf8",
         ),
       );
+    if (
+      !(
+        await db.query(
+          "select to_regclass('youth.reading_chapter_counts') as present",
+        )
+      ).rows[0].present
+    )
+      await db.query(readingRanges);
+    await db.query(readingRepeats);
     if (localPassword || runtimePassword) {
       const secret = localPassword ?? runtimePassword;
       const ddl = (
@@ -142,9 +152,11 @@ export async function provision(
         ).rows[0].id;
         if (localPassword && totals[i]) {
           await db.query(
-            `insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by)
- select $1,$2,book_id,chapter,greatest(make_date($2,1,1),$3::date-(($4-n)/4)::int),$5
- from (select *,row_number() over(order by (book_id between 40 and 43) desc,book_id,chapter) n from bible_chapters) b where n<=$4 order by n`,
+            `insert into reading_events(sheet_id,year,book_id,chapter,end_chapter,read_date,recorded_by)
+ select $1,$2,book_id,min(chapter),max(chapter),read_day,$5 from (
+ select book_id,chapter,greatest(make_date($2,1,1),$3::date-(($4-n)/4)::int) as read_day
+ from (select *,row_number() over(order by (book_id between 40 and 43) desc,book_id,chapter) n from bible_chapters) b where n<=$4
+ ) q group by read_day,book_id order by read_day,book_id`,
             [sheet, y, today(), totals[i], id],
           );
         }

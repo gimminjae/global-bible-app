@@ -46,8 +46,8 @@ try {
       [currentYear()],
     );
     await db.all(
-      `insert into reading_events(sheet_id,year,book_id,chapter,read_date,recorded_by) select s.id,s.year,c.book_id,c.chapter,$1,s.member_id from reading_sheets s cross join bible_chapters c cross join generate_series(1,3)`,
-      [today()],
+      `insert into reading_events(sheet_id,year,book_id,chapter,end_chapter,read_date,recorded_by) select s.id,s.year,c.id,1,c.size,$1,s.member_id from reading_sheets s cross join bible_books c cross join generate_series(1,3) where s.year=$2`,
+      [today(), currentYear()],
     );
   });
   const initial = await transaction((db) =>
@@ -81,7 +81,8 @@ try {
     d.teams.every((t) => t.size === 30 && t.rank === 1 && t.finished === 30),
   );
   console.log({
-    records: 1070100,
+    chapters: 1070100,
+    ranges: 300 * 66 * 3,
     ms,
     members: d.standings.length,
     teams: d.teams.length,
