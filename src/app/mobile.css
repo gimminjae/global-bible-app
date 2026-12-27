@@ -405,8 +405,19 @@
   .selectionActions {
     gap: 8px;
   }
-  .tools > button {
-    display: none;
+  .top .brand {
+    font-size: 0.95rem;
+    gap: 5px;
+  }
+  .top .brand img {
+    width: 28px;
+    height: 28px;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .year select {
+    max-width: 99px;
   }
   .hero-inner {
     width: 69%;

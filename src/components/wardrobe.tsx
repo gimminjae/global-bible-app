@@ -43,7 +43,7 @@ const tabs = [
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 const index = (list: string[]) => Math.floor(Math.random() * list.length);
 
-function Credit({ n }: { n: number }) {
+export function Credit({ n }: { n: number }) {
   return (
     <span className="avCredit">
       <Coins size={18} /> {points(n)}

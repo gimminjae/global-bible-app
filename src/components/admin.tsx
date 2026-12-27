@@ -1,7 +1,9 @@
-import { WardrobeLink } from "./wardrobe";
+import { Credit } from "./wardrobe";
+import { balance } from "@/domain/avatar";
 import { useState } from "react";
 import {
   KeyRound,
+  Sparkles,
   LogOut,
   Plus,
   CalendarDays,
@@ -156,11 +158,20 @@ export function Profile() {
   return (
     <>
       <Title title="내 정보" />
-      <WardrobeLink />
-      <div className="card pad">
-        <div className="flex gap-5 items-center mb-6">
-          <Photo who={me} />
-          <div>
+      <div className="card pad profileCard">
+        <div className="profileIdentity">
+          <button
+            type="button"
+            className="profilePortrait"
+            aria-label="내 아바타 편집"
+            onClick={() => go("/avatar")}
+          >
+            <Avatar who={me} size={112} />
+            <span>
+              <Sparkles size={17} />
+            </span>
+          </button>
+          <div className="min-w-0">
             <h2>{me.name}</h2>
             <p className="muted mt-1">
               {d.departments.find((t) => t.id === me.department_id)?.name ||
@@ -168,11 +179,19 @@ export function Profile() {
               · {me.admin ? "관리자" : me.editor ? "임원" : "회원"}
             </p>
             <small>로그인 이름　{me.login_name}</small>
-            {me.avatar && (
-              <small>아바타 사용 중에도 기존 사진은 유지됩니다.</small>
-            )}
           </div>
         </div>
+        <button
+          className="listrow profileWardrobe"
+          aria-label="아바타 꾸미기"
+          onClick={() => go("/avatar")}
+        >
+          <Sparkles size={18} />
+          <b className="grow">아바타 꾸미기</b>
+          {d.wallet && <Credit n={balance(d.wallet)} />}
+          <ChevronRight />
+        </button>
+        <Photo who={me} />
         <button
           className="listrow"
           onClick={() =>

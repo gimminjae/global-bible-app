@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   ChevronDown,
+  ChevronRight,
   X,
   Camera,
   Eye,
@@ -296,16 +297,36 @@ export function Photo({
   who,
   dept = null,
 }: {
-  who: { name: string; photo: string | null };
+  who: { name: string; photo: string | null; avatar?: Look | null };
   dept?: string | null;
 }) {
   const { reload, run, busy, notify } = useApp();
   return (
-    <label className="photo">
-      <Avatar who={{ ...who, avatar: null }} size={76} />
-      <span>
-        <Camera size={16} />
-      </span>
+    <label className={dept ? "photo" : "photo listrow profileUpload"}>
+      {dept ? (
+        <>
+          <Avatar who={who} size={76} />
+          <span className="photoBadge">
+            <Camera size={16} />
+          </span>
+        </>
+      ) : (
+        <>
+          <Camera size={18} />
+          <span className="grow">
+            <b>프로필 사진 {who.photo ? "변경" : "등록"}</b>
+            {who.photo && who.avatar && (
+              <small>
+                사진을 표시하려면 아바타 꾸미기에서 ‘프로필에 사용’을 꺼 주세요.
+              </small>
+            )}
+          </span>
+          {who.photo && (
+            <Avatar who={{ name: who.name, photo: who.photo }} size={36} />
+          )}
+          <ChevronRight size={18} />
+        </>
+      )}
       <input
         className="sr-only"
         disabled={busy}

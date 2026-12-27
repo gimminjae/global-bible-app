@@ -99,6 +99,8 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
   await t.test(
     "포인트가 없으면 유료 아이템을 저장할 수 없고, 다른 계정이나 임의 아이템을 지정할 수 없다",
     async () => {
+      assert.deepEqual(before.me.avatar, initialLook);
+      assert.equal(before.wallet.look, null);
       assert.equal(balance(before.wallet), 0);
       await assert.rejects(change(plain, buy), denies(409));
       for (const invalid of [
@@ -892,6 +894,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           assert.deepEqual(author, {
             id: member,
             name: mine.me.name,
+            avatar: null,
             department_id: dept,
             active: true,
             total: 1,

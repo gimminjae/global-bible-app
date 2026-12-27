@@ -936,7 +936,7 @@ html:has(.selectionBar) {
   cursor: pointer;
   flex-shrink: 0;
 }
-.photo > span:nth-child(2) {
+.photoBadge {
   position: absolute;
   bottom: 0;
   right: -3px;

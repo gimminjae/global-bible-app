@@ -521,3 +521,111 @@
     scroll-margin-top: 8px;
   }
 }
+
+.tools > button .avatar {
+  box-shadow:
+    0 0 0 2px white,
+    0 0 0 3px #cee5d9;
+}
+.profileIdentity {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 22px 24px;
+  border-radius: 18px;
+  background:
+    linear-gradient(90deg, #e6f6ed 24%, #e6f6edeb 59%, #e6f6ed05 92%) right
+      center / min(100%, 670px) 100% no-repeat,
+    url(/valley.svg) right 49% / min(100%, 500px) auto no-repeat,
+    #e6f6ed;
+  margin-bottom: 6px;
+}
+.profileIdentity small,
+.profileIdentity .muted {
+  color: #405d52;
+  text-shadow: 0 1px 3px #e6f6ed;
+}
+.profileIdentity h2 {
+  font-size: 1.42rem;
+}
+.profilePortrait {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.profilePortrait .avatar {
+  border-radius: 32%;
+  box-shadow:
+    0 0 0 4px white,
+    0 6px 16px #185f4c22;
+}
+.profilePortrait > span:last-child {
+  position: absolute;
+  bottom: -4px;
+  left: -5px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: white;
+  background: var(--green);
+  border: 2px solid white;
+}
+.profileWardrobe > svg:first-child {
+  color: var(--green);
+}
+.profileUpload:hover b {
+  color: var(--green);
+}
+.profileUpload small {
+  font-size: 0.8rem;
+}
+.profileCard .avCredit {
+  font-size: 0.9rem;
+  padding: 5px 10px;
+}
+@media (max-width: 580px) {
+  .profileIdentity {
+    gap: 16px;
+    padding: 18px 14px;
+    background-size:
+      134% 100%,
+      100% auto;
+    background-position:
+      left center,
+      right -48px center;
+  }
+  .profileIdentity h2 {
+    font-size: 1.2rem;
+  }
+  .profileIdentity small,
+  .profileIdentity .muted {
+    font-size: 0.82rem;
+  }
+  .profilePortrait .avatar {
+    max-width: 86px;
+    max-height: 86px;
+  }
+  .profilePortrait > span:last-child {
+    width: 28px;
+    height: 28px;
+  }
+  .profileCard .avCredit {
+    font-size: 0.8rem;
+    padding: 4px 8px;
+  }
+}
+@media (max-width: 360px) {
+  .profileCard {
+    padding: 14px;
+  }
+  .profileIdentity {
+    padding: 16px 11px;
+    gap: 13px;
+  }
+  .profilePortrait .avatar {
+    max-width: 76px;
+    max-height: 76px;
+  }
+}

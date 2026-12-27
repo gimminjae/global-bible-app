@@ -1,3 +1,4 @@
+import { initialLook } from "../domain/avatar";
 import { walletSql } from "./avatar";
 import { z } from "zod";
 import { check, type Db } from "./db";
@@ -174,7 +175,7 @@ export async function dashboard(
       // Count each comment once. Only the selected year's monthly breakdown
       // is sent alongside the lifetime total. No text or reading data is needed.
       `
-      select m.id,m.name,m.department_id,m.active,coalesce(a.total,0) as total,
+      select m.id,m.name,m.department_id,m.active,${publicAvatar},coalesce(a.total,0) as total,
         coalesce(a.months,'{}'::json) as months
       from members m left join (
         select author_id,sum(n)::int as total,
@@ -323,7 +324,14 @@ export async function dashboard(
     "개설된 연도가 아닙니다.",
     400,
   );
-  me = { ...me, avatar: r.wallet.visible ? r.wallet.look : null };
+  // Show the free starter on my profile until I save a look or choose a photo.
+  // Other members only receive explicitly saved, visible avatars.
+  me = {
+    ...me,
+    avatar: r.wallet.visible
+      ? (r.wallet.look ?? (me.photo ? null : initialLook))
+      : null,
+  };
   const owner = proxy ? r.person : me;
   check(owner, "요청한 정보를 찾을 수 없습니다.", 404);
   allowOwner(me, owner);

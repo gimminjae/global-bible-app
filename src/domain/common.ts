@@ -100,7 +100,7 @@ export type MissionComment = {
 export const COMMENT_PAGE_SIZE = 30;
 export type CommentStatsRow = Pick<
   Person,
-  "id" | "name" | "department_id" | "active"
+  "id" | "name" | "department_id" | "active" | "avatar"
 > & {
   total: number;
   months: Record<string, number>;

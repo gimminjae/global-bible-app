@@ -75,6 +75,8 @@ try {
     });
     for (const width of [320, 375, 390, 768, 900, 1280, 375]) {
       await p.setViewportSize({ width, height: 812 });
+      await fits();
+      assert.ok(await button("내 프로필").locator(".avatarArt").isVisible());
       assert.ok(
         await p.evaluate(() =>
           [...document.querySelectorAll("nav button,footer button")].every(
@@ -510,7 +512,18 @@ try {
     console.log(
       "아바타 시착 쓰기 0회 · 잔액 부족 · 구매 저장 1회 · 새로고침 · 무료 재착용 확인",
     );
-    await button("내 정보").click();
+    await button("내 프로필").click();
+    await heading("내 정보");
+    const headerProfile = button("내 프로필").locator(".avatar");
+    const profile = button("내 아바타 편집").locator(".avatar");
+    for (const width of [320, 375, 390, 768, 1280, 375]) {
+      await p.setViewportSize({ width, height: 812 });
+      await fits();
+      assert.ok(await headerProfile.locator(".avatarArt").isVisible());
+      assert.ok(await profile.locator(".avatarArt").isVisible());
+    }
+    await p.reload();
+    await profile.locator(".avatarArt").waitFor();
     await p
       .getByRole("searchbox", { name: "변경 이력 검색" })
       .fill("읽기 추가");
@@ -529,6 +542,30 @@ try {
       .locator(".photo img")
       .evaluate((img: HTMLImageElement) => img.decode());
     assert.ok((await state()).me.photo);
+    assert.ok(await profile.locator(".avatarArt").isVisible());
+    const toggleAvatar = async () => {
+      await button("내 아바타 편집").click();
+      await button("프로필에 사용").click();
+      await button("아바타 저장").click();
+      await p.locator(".avSave:disabled").waitFor();
+      await button("내 정보").click();
+      await heading("내 정보");
+    };
+    await toggleAvatar();
+    assert.equal(await profile.locator(".avatarArt").count(), 0);
+    await profile
+      .locator("img")
+      .evaluate((img: HTMLImageElement) => img.decode());
+    await headerProfile
+      .locator("img")
+      .evaluate((img: HTMLImageElement) => img.decode());
+    await toggleAvatar();
+    await profile.locator(".avatarArt").waitFor();
+    assert.ok(await headerProfile.locator(".avatarArt").isVisible());
+    assert.equal((await state()).wallet.spent, 5);
+    console.log(
+      "상단·내 정보 아바타, 사진 등록 후 유지 및 표시 전환, 새로고침 확인",
+    );
     console.log(
       "권한 거절 · 타 출처 요청 차단 · S3 서명 업로드 → WebP 변환 → 재조회 확인",
     );
@@ -541,6 +578,11 @@ try {
     await button("부서").click();
     await button("묵상 댓글 집계").click();
     await heading("묵상 댓글 집계");
+    await p
+      .locator(".commentPeople li")
+      .filter({ hasText: "강도윤" })
+      .locator(".avatarArt")
+      .waitFor();
     await p
       .locator(".commentGroups button")
       .filter({ hasText: "기쁨부" })
