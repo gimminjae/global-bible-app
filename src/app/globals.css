@@ -1169,3 +1169,188 @@ body:has(.selectionBar) .toast {
 .daily .icon:disabled {
   opacity: 0.35;
 }
+
+.missionActions {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  align-items: center;
+}
+.hero .missionActions .btn {
+  margin-top: 0;
+}
+.hero .missionActions .soft {
+  background: #ffffffeb;
+}
+.missionFeed {
+  max-width: 780px;
+  margin-inline: auto;
+}
+.missionPost {
+  overflow: hidden;
+}
+.missionCover {
+  background:
+    linear-gradient(
+      90deg,
+      #e4f3e9 28%,
+      #e4f3e9ed 51%,
+      #e4f3e99e 68%,
+      #e4f3e908 100%
+    ),
+    url(/valley.svg) right 47% / cover no-repeat,
+    #e4f3e9;
+  padding: clamp(20px, 4vw, 32px);
+  color: var(--forest);
+}
+.missionCover small {
+  color: #476960;
+}
+.missionCover h1 {
+  margin: 20px 0 6px;
+  line-height: 1.37;
+}
+.missionCover h1 span {
+  display: inline-block;
+  margin-right: 0.24em;
+}
+.missionCover p {
+  font-size: 0.96rem;
+  max-width: 70%;
+  line-height: 1.7;
+}
+.missionBook {
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: white;
+  color: var(--green);
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+}
+.missionCheck {
+  padding-inline: clamp(18px, 4vw, 29px);
+}
+.missionCheck summary {
+  padding-block: 17px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--green);
+}
+.missionCheck summary::-webkit-details-marker {
+  display: none;
+}
+.missionCheck[open] summary svg {
+  transform: rotate(180deg);
+}
+.missionCheck summary small {
+  margin: 0 0 0 auto;
+}
+.missionControls {
+  border-top: 1px solid var(--line);
+  padding-bottom: 19px;
+}
+.missionControls .between > div:first-child small {
+  font-size: 0.8rem;
+}
+.missionThread {
+  scroll-margin-top: 90px;
+}
+.missionThread h2 span {
+  color: var(--green);
+}
+.shareHint {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.shareHint svg {
+  flex-shrink: 0;
+}
+.commentForm {
+  margin-top: 18px;
+  border-radius: 15px;
+  border: 1px solid #d6e1dd;
+  padding: 13px 16px;
+}
+.commentForm:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px #0f766e15;
+}
+.commentForm textarea {
+  background: transparent;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  line-height: 1.65;
+  min-height: 76px;
+}
+.commentForm .between {
+  margin-top: 10px;
+}
+.commentForm .btn {
+  font-size: 0.9rem;
+  padding: 8px 14px;
+  min-height: 40px;
+}
+.missionComment {
+  display: flex;
+  gap: 12px;
+  padding-top: 21px;
+}
+.missionComment + .missionComment {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.missionComment small,
+.missionComment .link {
+  font-size: 0.82rem;
+}
+.missionComment .link {
+  color: var(--muted);
+  padding: 5px;
+}
+.missionComment p {
+  white-space: pre-wrap;
+  line-height: 1.7;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 730px) {
+  .missionActions {
+    width: max-content;
+    max-width: calc(100vw - 68px);
+    margin-top: 15px;
+    gap: 7px;
+  }
+  .hero .missionActions :is(.soft, .btn) {
+    font-size: 0.86rem;
+    min-height: 41px;
+    padding: 9px 12px;
+  }
+  .missionCover {
+    background-position:
+      center,
+      71% center;
+  }
+  .missionCheck summary small {
+    font-size: 0.79rem;
+  }
+  .missionCover p {
+    max-width: 84%;
+    font-size: 0.9rem;
+  }
+  .shareHint {
+    font-size: 0.8rem;
+  }
+  .commentForm {
+    padding: 12px;
+  }
+  .missionComment {
+    gap: 9px;
+  }
+}

@@ -3,6 +3,7 @@ import {
   youthSeed,
   readingRanges,
   readingRepeats,
+  missionComments,
 } from "./youth-schema";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { books } from "../src/domain/common";
@@ -99,6 +100,14 @@ commit;`,
 );
 
 write(
+  "mission-comments.sql",
+  `-- 청년회 전용. 기존 개인 묵상과 읽기 기록은 변경하지 않습니다.
+begin;
+${missionComments.trim()}
+commit;`,
+);
+
+write(
   "new-project.sql",
   `
 -- 신규 프로젝트 전용. youth 스키마와 youth_app 역할이 없는 DB에서 한 번 실행하세요.
@@ -118,6 +127,7 @@ ${totals}
 ${youthSchema}
 ${readingRanges}
 ${readingRepeats}
+${missionComments}
 ${youthSeed}
 
 insert into youth.bible_books (id, code, name, size) values

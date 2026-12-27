@@ -21,3 +21,8 @@ export const readingRepeats = readFileSync(
   "supabase/migrations/20261226052204_reading_repeats.sql",
   "utf8",
 );
+
+export const missionComments = readFileSync(
+  "supabase/migrations/20261227072924_mission_comments.sql",
+  "utf8",
+);

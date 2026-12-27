@@ -5,7 +5,7 @@ import { dashboard, screens } from "./dashboard";
 import { activate, pending, photoKey, reserve } from "./assets";
 import { check, digest, HttpError, transaction } from "./db";
 
-// Allow 66 book notes (2,000 characters each, including escaped JSON) in one save.
+// Allow year-long reading plans and multi-sheet batches.
 export const BATCH_LIMIT = 1024 * 1024;
 export const isReadingBatch = (type: unknown) =>
   type === "plan" || type === "readBatch" || type === "readingBatch";
@@ -70,7 +70,7 @@ export async function execute(
           "select current_user as role,(select count(*)::int from bible_books) books,(select count(*)::int from bible_chapters) chapters",
         );
         await db.all(`select e.reflection,e.end_chapter,e.delta,t.rounds,d.participants
-          from reading_events e, member_reading_totals t, department_reading_totals d,reading_plans p,monthly_readers r limit 0`);
+          from reading_events e, member_reading_totals t, department_reading_totals d,reading_plans p,monthly_readers r,mission_comments mc limit 0`);
         check(
           row.role === "youth_app" && row.books === 66 && row.chapters === 1189,
           "성경 목록과 DB 역할을 확인해 주세요.",

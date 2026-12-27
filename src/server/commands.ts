@@ -1,15 +1,16 @@
+import { addComment, removeComment, changeComment } from "./comments";
 import { z } from "zod";
 import { Db, check, digest, normalize, passwordHash } from "./db";
 import { planCommand, resetPlan, updatePlan } from "./plans";
 import { allowWrite } from "./auth";
 import { applyReadingBatch } from "./reading-batch";
-import { books, type Member, REFLECTION_LIMIT, today } from "../domain/common";
+import { books, type Member, today } from "../domain/common";
 const id = z.uuid(),
   name = z.string().trim().min(1).max(60).transform(normalize),
   year = z.int().min(2000).max(2100);
 const password = z.string().min(8).max(128);
 const date = z.iso.date().refine((d) => d <= today());
-const reflection = z.string().trim().max(REFLECTION_LIMIT).optional();
+const reflection = z.never().optional(); // Reject retired memo fields, including on older clients.
 const bookSelection = z.object({
   book: z.int().min(1).max(books.length),
   chapters: z.array(z.int().positive()).min(1).max(150),
@@ -89,6 +90,8 @@ const details = { name, color: z.string().regex(/^#[0-9A-Fa-f]{6}$/) };
 const profile = { name, login: name, department: id.nullable() };
 const command = z.discriminatedUnion("type", [
   readingBatch,
+  addComment,
+  removeComment,
   planCommand,
   resetPlan,
   z.object({ type: z.literal("sheet"), member: id, year, name }),
@@ -176,6 +179,8 @@ async function handle(
   { command: c, reason }: Body,
   mid: string,
 ) {
+  if (c.type === "addComment" || c.type === "removeComment")
+    return changeComment(db, me, c);
   if (c.type === "readingBatch")
     return applyReadingBatch(db, me, c, mid, reason);
   const log = (
@@ -411,10 +416,9 @@ async function handle(
       sheets: [
         {
           id: c.sheet,
-          additions: selections.map(({ book, chapters, reflection }) => ({
+          additions: selections.map(({ book, chapters }) => ({
             book,
             chapters,
-            reflection,
             date: c.date,
           })),
           decrements: [],

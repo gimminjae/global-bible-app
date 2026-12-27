@@ -3,6 +3,7 @@ import {
   youthSeed,
   readingRanges,
   readingRepeats,
+  missionComments,
 } from "./youth-schema";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
@@ -69,6 +70,14 @@ export async function provision(
     )
       await db.query(readingRanges);
     await db.query(readingRepeats);
+    if (
+      !(
+        await db.query(
+          "select to_regclass('youth.mission_comments') as comments",
+        )
+      ).rows[0].comments
+    )
+      await db.query(missionComments);
     await db.query(youthSeed);
     if (localPassword || runtimePassword) {
       const secret = localPassword ?? runtimePassword;

@@ -25,6 +25,7 @@ export type View = {
   member?: string;
   sheet?: string;
   draft?: string;
+  list?: boolean;
   department?: string;
   page?: number;
   chapter?: number;
@@ -44,7 +45,12 @@ export type ModalData = {
 export type AppContext = {
   data: Dashboard;
   view: View;
-  hasDraft: React.RefObject<{ owner: string; year: number; me: string } | null>;
+  hasDraft: React.RefObject<{
+    owner: string;
+    year: number;
+    me: string;
+    path: string;
+  } | null>;
   go: (path: string, opts?: Partial<View>) => void;
   reload: () => Promise<void>;
   open: (v: ModalData | null) => void;
@@ -156,7 +162,7 @@ export function Reflection({ text }: { text: string | null }) {
     <div className="reflection">
       <b>
         <PenLine size={15} />
-        묵상
+        비공개 묵상
       </b>
       <span>{text}</span>
     </div>

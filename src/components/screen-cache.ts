@@ -5,6 +5,7 @@ import type { Screen } from "@/server/dashboard";
 const paths: Record<string, Screen> = {
   "/": "home",
   "/plans": "plans",
+  "/mission": "mission",
   "/reading": "reading",
   "/rankings": "rankings",
   "/departments": "departments",
@@ -27,7 +28,12 @@ export function screenRequest(
     ["home", "rankings", "departments", "reading", "plans"].includes(screen)
   )
     q.set("month", String(v.month));
+  if (screen === "mission") {
+    if (v.day) q.set("day", v.day);
+    if (v.page) q.set("page", String(v.page));
+  }
   if (screen === "reading") {
+    if (!v.sheet && !v.list && !v.draft && !v.member) q.set("primary", "1");
     if (v.member && v.member !== current?.me.id) q.set("member", v.member);
     if (v.sheet) q.set("sheet", v.sheet);
     if (v.chapter && v.book) {
@@ -61,6 +67,7 @@ export class ScreenCache {
     if (
       !this.current ||
       v.path === "/admin" ||
+      v.path === "/mission" ||
       (v.path === "/departments" && v.department) ||
       (v.member && v.member !== this.current.me.id) ||
       (v.path === "/plans" && (this.current.me.editor || this.current.me.admin))

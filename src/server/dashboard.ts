@@ -1,6 +1,8 @@
+import { z } from "zod";
 import { check, type Db } from "./db";
 import { allowOwner, memberFields, personFields } from "./auth";
 import {
+  COMMENT_PAGE_SIZE,
   type Dashboard,
   type Member,
   type Person,
@@ -14,6 +16,7 @@ export const screens = [
   "home",
   "reading",
   "plans",
+  "mission",
   "rankings",
   "departments",
   "profile",
@@ -25,6 +28,8 @@ type Snapshot = Pick<
   Dashboard,
   | "year"
   | "years"
+  | "comments"
+  | "commentCounts"
   | "departments"
   | "members"
   | "roster"
@@ -33,6 +38,7 @@ type Snapshot = Pick<
   | "entries"
   | "logs"
 > & {
+  selected: string | null;
   person: Person | null;
   first_sheet: string | null;
   stats: (Stats & { included: boolean }) | null;
@@ -68,6 +74,8 @@ export async function dashboard(
   const home = screen === "home";
   const reading = full || screen === "reading";
   const plans = screen === "plans";
+  const mission = screen === "mission";
+  const day = mission ? z.iso.date().parse(query.get("day")) : null;
   const admin = screen === "admin";
   const planScope = plans && me.admin ? query.get("department") : null;
   if (plans && !me.admin && query.has("department"))
@@ -105,7 +113,20 @@ export async function dashboard(
       (me.admin ||
         (me.editor && query.get("department") === me.department_id)));
   const chapter = reading ? query.get("chapter") : null;
-  const year = Number(query.get("year")) || null;
+  const year =
+    Number(query.get("year")) || (day ? Number(day.slice(0, 4)) : null);
+  if (day)
+    check(
+      day.startsWith(year + "-") && year && year >= 2000 && year <= 2100,
+      "미션 연도와 날짜를 확인해 주세요.",
+      400,
+    );
+  const autoSheet =
+    mission ||
+    (screen === "reading" &&
+      !proxy &&
+      !sheetId &&
+      query.get("primary") === "1");
   const page = (key: string) =>
     Math.min(10000000, Math.max(0, Math.floor(Number(query.get(key)) || 0)));
 
@@ -114,23 +135,41 @@ export async function dashboard(
    with base as (
     select coalesce($1::int,(select max(year) from reading_years where year=$2),
                      (select max(year) from reading_years)) as year,
-      $3::uuid owner_id, $4::uuid actor, $5::uuid sheet, $6::int book, $7::int chapter,
+      $3::uuid owner_id, $4::uuid actor, $5::uuid requested_sheet, $6::int book, $7::int chapter,
       $8::int entry_offset, $9::int log_offset, $10::boolean all_logs,
       $11::boolean is_admin, $12::boolean is_editor, $13::uuid my_dept, $14::uuid department
    ), params as (
-    select b.*, make_date(b.year,coalesce($15::int, case when b.year>$2 then 1 when b.year<$2 then 12 else $16::int end),1) period
+    select b.*, ${autoSheet ? "(select id from reading_sheets s where s.member_id=b.owner_id and s.year=b.year and not s.archived order by s.created_at,s.id limit 1)" : "b.requested_sheet"} as sheet, $17::date as mission_day, $18::int comment_offset, make_date(b.year,coalesce($15::int, case when b.year>$2 then 1 when b.year<$2 then 12 else $16::int end),1) period
     from base b
    )
-   select c.year,extract(month from c.period)::int as "month",
+   select c.year,c.sheet as selected,extract(month from c.period)::int as "month",
+    ${
+      plans || mission || home
+        ? `coalesce((select json_object_agg(k.day,k.n) from (
+      select to_char(mission_date,'YYYY-MM-DD') as day,count(*)::int n from mission_comments
+      where mission_date >= make_date(c.year,1,1) and mission_date < make_date(c.year+1,1,1) group by mission_date
+    ) k),'{}'::json)`
+        : "'{}'::json"
+    } "commentCounts",
+    ${list(
+      mission,
+      `
+      select mc.id,m.name,mc.author_id=c.actor as mine,mc.passage,mc.body,
+       to_char(mc.created_at at time zone 'Asia/Seoul','YYYY.MM.DD HH24:MI') as time
+      from mission_comments mc join members m on m.id=mc.author_id
+      where mc.mission_date=c.mission_day order by mc.created_at desc,mc.id desc
+      limit ${COMMENT_PAGE_SIZE} offset $18
+    `,
+    )} comments,
     ${reading || home ? "coalesce((select total from monthly_readers where member_id=c.owner_id and period=c.period),0)" : "0"} monthly,
     ${plans && me.admin ? "(select version from reading_plans where year=c.year and (department_id is null or department_id=c.my_dept) order by department_id nulls last limit 1)" : "null"} assigned_plan,
     ${
-      reading || home || plans
+      full || home || plans || mission
         ? `(select json_build_object('version',p.version,'title',p.title,'department_id',p.department_id,'days',p.days)
      from reading_plans p where p.year=c.year and (p.department_id is null or p.department_id=${plans && me.admin ? "c.department" : "(select department_id from members where id=c.owner_id)"}) order by p.department_id nulls last limit 1)`
         : "null"
     } plan,
-    ${home || plans || (reading && !chapter) ? `coalesce((select json_agg(distinct e.book_id||'-'||e.chapter) from reading_sheets s cross join lateral (select * from reading_chapter_counts where sheet_id=s.id offset 0) e where s.member_id=c.owner_id and s.year=c.year),'[]')` : "'[]'::json"} completed,
+    ${home || plans || mission || (full && !chapter) ? `coalesce((select json_agg(distinct e.book_id||'-'||e.chapter) from reading_sheets s cross join lateral (select * from reading_chapter_counts where sheet_id=s.id offset 0) e where s.member_id=c.owner_id and s.year=c.year),'[]')` : "'[]'::json"} completed,
     (select json_agg(y order by y.year desc) from (select year,closed from reading_years) y) years,
     ${proxy ? `(select row_to_json(a) from (select ${personFields} from members m where m.id=c.owner_id) a)` : "null"} person,
     ${
@@ -176,7 +215,7 @@ export async function dashboard(
     )} roster,
     ${home || plans ? " (select id from reading_sheets where member_id=c.owner_id and year=c.year and not archived order by created_at,id limit 1)" : "null"} first_sheet,
     ${list(
-      reading,
+      reading || mission,
       `
       select s.id,s.member_id,s.name,s.year,s.archived,
        st.*
@@ -191,7 +230,7 @@ export async function dashboard(
     `,
     )} sheets,
     ${
-      sheetId && (full || !chapter)
+      (autoSheet || sheetId) && (full || !chapter)
         ? `coalesce((select json_object_agg(a.key,a.times) from (
       select book_id||'-'||chapter as key,times from reading_chapter_counts where sheet_id=c.sheet
     ) a),'{}'::json)`
@@ -247,6 +286,8 @@ export async function dashboard(
       detail ? query.get("department") : planScope,
       requestedMonth,
       Number(now.slice(5, 7)),
+      day,
+      mission ? page("page") * COMMENT_PAGE_SIZE : 0,
     ],
   );
 
@@ -258,7 +299,7 @@ export async function dashboard(
   const owner = proxy ? r.person : me;
   check(owner, "요청한 정보를 찾을 수 없습니다.", 404);
   allowOwner(me, owner);
-  const sheet = r.sheets.find((s) => s.id === sheetId) ?? null;
+  const sheet = r.sheets.find((s) => s.id === r.selected) ?? null;
   check(!sheetId || sheet, "이 읽기표에 접근할 수 없습니다.");
   const { included, ...ownerStats } = r.stats ?? {
     included: false,
@@ -268,6 +309,8 @@ export async function dashboard(
     rounds: 0,
   };
   return {
+    commentCounts: r.commentCounts,
+    comments: r.comments,
     ownerStats,
     ownerIncluded: included,
     firstSheetId:

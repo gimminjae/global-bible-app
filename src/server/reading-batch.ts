@@ -15,7 +15,6 @@ type Passage = {
   first: number;
   last: number;
   date: string;
-  reflection: string | null;
   delta: number;
 };
 const stale =
@@ -185,7 +184,6 @@ export async function applyReadingBatch(
       book: number,
       chapters: number[],
       date: string,
-      reflection: string | null,
       delta: number,
     ) {
       check(
@@ -201,7 +199,6 @@ export async function applyReadingBatch(
           first: start,
           last: end,
           date,
-          reflection,
           delta,
         });
       log(delta > 0 ? "읽기 추가" : "읽기 차감", {
@@ -216,10 +213,6 @@ export async function applyReadingBatch(
       });
     }
     for (const b of additions) {
-      check(
-        member === me.id || b.reflection === undefined,
-        "묵상은 본인만 작성할 수 있습니다.",
-      );
       const counts = Array.isArray(b.chapters)
         ? Object.fromEntries(b.chapters.map((chapter) => [chapter, 1]))
         : b.chapters;
@@ -229,18 +222,12 @@ export async function applyReadingBatch(
         400,
       );
       for (const group of chapterGroups(counts)) {
-        insert(
-          b.book,
-          group.chapters,
-          b.date,
-          b.reflection || null,
-          group.times,
-        );
+        insert(b.book, group.chapters, b.date, group.times);
         added += group.chapters.length * group.times;
       }
     }
     for (const g of allocations.get(id) ?? []) {
-      insert(g.book, g.chapters, g.date, null, g.delta);
+      insert(g.book, g.chapters, g.date, g.delta);
       decremented -= g.chapters.length * g.delta;
     }
   }
@@ -253,11 +240,11 @@ export async function applyReadingBatch(
        update reading_sheets s set name=b.name,archived=b.archived
        from jsonb_to_recordset($4::jsonb) as b(id uuid,name text,archived boolean) where s.id=b.id
      ), added as (
-       insert into reading_events(sheet_id,year,book_id,chapter,end_chapter,read_date,recorded_by,mutation_id,item_index,reflection,delta)
-       select b.sheet,$2,b.book,b.first,b.last,b.date,$5,$6,b.idx,b.reflection,b.delta
+       insert into reading_events(sheet_id,year,book_id,chapter,end_chapter,read_date,recorded_by,mutation_id,item_index,delta)
+       select b.sheet,$2,b.book,b.first,b.last,b.date,$5,$6,b.idx,b.delta
        from rows from (jsonb_to_recordset($7::jsonb) as
-         (sheet uuid,book int,first int,last int,date date,reflection text,delta int))
-       with ordinality b(sheet,book,first,last,date,reflection,delta,idx)
+         (sheet uuid,book int,first int,last int,date date,delta int))
+       with ordinality b(sheet,book,first,last,date,delta,idx)
      )
      insert into audit_logs(actor,target,department_id,action,reason,detail)
      select $5,$1,$8,action,$9,detail from jsonb_to_recordset($10::jsonb) as l(action text,detail jsonb)`,

@@ -244,7 +244,6 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
                 book: 2,
                 chapters: counts,
                 date: today(),
-                reflection: "다시 읽기",
               },
             ],
             decrements: [],
@@ -289,14 +288,12 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       assert.deepEqual(
         rows.map((e) => [e.chapter, e.end_chapter, e.delta, e.reflection]),
         [
-          [1, 3, 3, "다시 읽기"],
-          [4, 4, 1, "다시 읽기"],
+          [1, 3, 3, null],
+          [4, 4, 1, null],
         ],
       );
       assert.ok(
-        saved.logs.some(
-          (l) => l.detail.reads === 3 && l.reflection === "다시 읽기",
-        ),
+        saved.logs.some((l) => l.detail.reads === 3 && l.reflection === null),
       );
       await change(plain, minus(first, 2, 2, 3, 1));
       const updated = await get(plain, "sheet=" + first);
@@ -334,124 +331,124 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     assert.equal(dept(excluded).total, dept(before).total);
     await change(admin, { ...eligibility, included: true }, "다시 포함");
   });
-  await t.test(
-    "회차별 묵상과 개인 이력, 차감 시 비공개 및 내용 보존",
-    async () => {
-      const note = "묵상 첫 줄\n주어진 하루에 감사하기";
-      const range = {
-        ...read,
-        book: 66,
-        chapters: [20, 21],
-        reflection: "  " + note + "  ",
-      };
-      const filter = "sheet=" + first + "&book=66&chapter=21";
-      const chapter = async () => (await get(plain, filter)).entries;
-      const total = my(await get(plain)).total;
-      assert.equal(
-        input.safeParse({
-          command: { ...range, reflection: "가".repeat(2001) },
-          requestId: randomUUID(),
-        }).success,
-        false,
+  await t.test("새 묵상 메모 차단 및 기존 비공개 묵상 보존", async () => {
+    const note = "묵상 첫 줄\n주어진 하루에 감사하기";
+    const range = {
+      ...read,
+      book: 66,
+      chapters: [20, 21],
+    };
+    const filter = "sheet=" + first + "&book=66&chapter=21";
+    const chapter = async () => (await get(plain, filter)).entries;
+    const total = my(await get(plain)).total;
+    assert.equal(
+      input.safeParse({
+        command: { ...range, reflection: note },
+        requestId: randomUUID(),
+      }).success,
+      false,
+    );
+    await assert.rejects(change(editor, range, "대리 기록"), denies(403));
+    await change(plain, range);
+    // Recreate a private note written before the switch to public comments.
+    const legacy = new Client({ connectionString: url("postgres") });
+    await legacy.connect();
+    try {
+      await legacy.query(
+        "update youth.reading_events set reflection=$1 where id=$2",
+        [note, (await chapter())[0].id],
       );
-      await assert.rejects(change(editor, range, "대리 기록"), denies(403));
-      await change(plain, range);
-      const saved = await get(plain);
-      assert.equal(
-        saved.entries.filter((e) => e.reflection === note).length,
-        1,
+    } finally {
+      await legacy.end();
+    }
+    const saved = await get(plain);
+    assert.equal(saved.entries.filter((e) => e.reflection === note).length, 1);
+    assert.equal(saved.logs[0].reflection, note);
+    assert.ok(!JSON.stringify(saved.logs[0].detail).includes("묵상 첫 줄"));
+    await change(plain, {
+      ...range,
+      chapters: [21],
+    });
+    const [repeat, original] = await chapter();
+    assert.equal(repeat.reflection, null);
+    assert.equal(original.reflection, note);
+    for (const token of [editor, admin]) {
+      const proxy = await get(
+        token,
+        "member=" + member + "&" + filter + (token === admin ? "&all=1" : ""),
       );
-      assert.equal(saved.logs[0].reflection, note);
-      assert.ok(!JSON.stringify(saved.logs[0].detail).includes("묵상 첫 줄"));
-      await change(plain, {
-        ...range,
-        chapters: [21],
-        reflection: "두 번째 묵상",
-      });
-      const [repeat, original] = await chapter();
-      assert.equal(repeat.reflection, "두 번째 묵상");
-      assert.equal(original.reflection, note);
-      for (const token of [editor, admin]) {
-        const proxy = await get(
-          token,
-          "member=" + member + "&" + filter + (token === admin ? "&all=1" : ""),
-        );
-        assert.equal(proxy.entries.length, 2);
-        assert.ok(proxy.entries.every((e) => e.reflection === null));
-        assert.ok(!JSON.stringify(proxy).includes("묵상 첫 줄"));
-      }
-      assert.equal(my(await get(plain)).total, total + 3);
-      const cmd = minus(first, 66, 21, 2, 2);
-      cmd.sheets[0].decrements.push({
-        book: 66,
-        chapter: 20,
-        expected: 1,
-        count: 1,
-      });
-      await change(plain, cmd);
-      const cleared = await get(plain);
-      assert.equal(my(cleared).total, total);
-      assert.equal(
-        cleared.entries.find((e) => e.id === original.id)?.reflection,
-        note,
-      );
-      assert.ok(cleared.logs.some((l) => l.reflection === note));
-      assert.ok(
-        cleared.entries.some((e) => e.delta === -2 && e.chapter === 21),
-      );
-    },
-  );
-  await t.test(
-    "여러 권 저장은 전체 검증 후 한 번만 반영하고 묵상은 권별로 분리한다",
-    async () => {
-      const batch = {
-        type: "readBatch",
-        sheet: first,
-        date: today(),
-        selections: [
-          { book: 1, chapters: [7, 10, 7], reflection: "  창세기 묵상  " },
-          { book: 40, chapters: [7], reflection: "마태복음 묵상" },
-        ],
-      };
-      const cmd = (book: number, chapter: number) => ({
-        ...batch,
-        selections: [batch.selections[0], { book, chapters: [chapter] }],
-      });
-      const total = my(await get(plain)).total;
-      await assert.rejects(change(plain, cmd(40, 29)), denies(400));
-      await assert.rejects(change(plain, cmd(1, 8)), denies(400));
-      await assert.rejects(change(editor, batch, "대리 기록"), denies(403));
-      await assert.rejects(
-        change(plain, { ...batch, date: year - 1 + "-01-01" }),
-        denies(400),
-      );
-      assert.equal(my(await get(plain)).total, total);
-      const requestId = randomUUID();
-      const submit = () => change(plain, batch, undefined, requestId);
-      assert.deepEqual(await submit(), { added: 3 });
-      await submit();
-      const saved = await get(plain);
-      assert.equal(my(saved).total, total + 3);
-      const logs = saved.logs.slice(0, 2);
-      assert.equal(logs[0].detail.mutationId, logs[1].detail.mutationId);
-      for (const { book, reflection } of batch.selections) {
-        const log = logs.find((l) => l.detail.bookId === book)!;
-        assert.equal(log.reflection, reflection.trim());
-        assert.ok(!JSON.stringify(log.detail).includes("묵상"));
-      }
-      const proxy = await get(editor, "member=" + member);
-      assert.ok(!JSON.stringify(proxy).includes("묵상"));
-      const entries = saved.entries.filter(
-        (e) => e.reflection && [1, 40].includes(e.book_id),
-      );
-      assert.equal(entries.length, 3);
-      for (const e of entries)
-        await change(plain, minus(first, e.book_id, e.chapter));
-      const after = await get(plain);
-      assert.equal(my(after).total, total);
-      assert.ok(after.logs.some((l) => l.reflection === "마태복음 묵상"));
-    },
-  );
+      assert.equal(proxy.entries.length, 2);
+      assert.ok(proxy.entries.every((e) => e.reflection === null));
+      assert.ok(!JSON.stringify(proxy).includes("묵상 첫 줄"));
+    }
+    assert.equal(my(await get(plain)).total, total + 3);
+    const cmd = minus(first, 66, 21, 2, 2);
+    cmd.sheets[0].decrements.push({
+      book: 66,
+      chapter: 20,
+      expected: 1,
+      count: 1,
+    });
+    await change(plain, cmd);
+    const cleared = await get(plain);
+    assert.equal(my(cleared).total, total);
+    assert.equal(
+      cleared.entries.find((e) => e.id === original.id)?.reflection,
+      note,
+    );
+    assert.ok(cleared.logs.some((l) => l.reflection === note));
+    assert.ok(cleared.entries.some((e) => e.delta === -2 && e.chapter === 21));
+  });
+  await t.test("여러 권 저장은 전체 검증 후 한 번만 반영한다", async () => {
+    const batch = {
+      type: "readBatch",
+      sheet: first,
+      date: today(),
+      selections: [
+        { book: 1, chapters: [7, 10, 7] },
+        { book: 40, chapters: [7] },
+      ],
+    };
+    const cmd = (book: number, chapter: number) => ({
+      ...batch,
+      selections: [batch.selections[0], { book, chapters: [chapter] }],
+    });
+    const total = my(await get(plain)).total;
+    await assert.rejects(change(plain, cmd(40, 29)), denies(400));
+    await assert.rejects(change(plain, cmd(1, 8)), denies(400));
+    await assert.rejects(change(editor, batch, "대리 기록"), denies(403));
+    await assert.rejects(
+      change(plain, { ...batch, date: year - 1 + "-01-01" }),
+      denies(400),
+    );
+    assert.equal(my(await get(plain)).total, total);
+    const requestId = randomUUID();
+    const submit = () => change(plain, batch, undefined, requestId);
+    assert.deepEqual(await submit(), { added: 3 });
+    await submit();
+    const saved = await get(plain);
+    assert.equal(my(saved).total, total + 3);
+    const logs = saved.logs.slice(0, 2);
+    assert.equal(logs[0].detail.mutationId, logs[1].detail.mutationId);
+    for (const { book } of batch.selections) {
+      const log = logs.find((l) => l.detail.bookId === book)!;
+      assert.equal(log.reflection, null);
+      assert.ok(!JSON.stringify(log.detail).includes("묵상"));
+    }
+    const proxy = await get(editor, "member=" + member);
+    assert.ok(!JSON.stringify(proxy).includes("묵상"));
+    const entries = saved.entries.filter(
+      (e) =>
+        e.delta === 1 &&
+        ((e.book_id === 1 && [7, 10].includes(e.chapter)) ||
+          (e.book_id === 40 && e.chapter === 7)),
+    );
+    assert.equal(entries.length, 3);
+    for (const e of entries)
+      await change(plain, minus(first, e.book_id, e.chapter));
+    const after = await get(plain);
+    assert.equal(my(after).total, total);
+  });
   await t.test("연도 재개설, 마감 권한 및 관리자 정정", async () => {
     const closed = { type: "year", year, closed: true };
     await change(admin, closed, "마감");
@@ -487,7 +484,6 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
                 book: one.book_id,
                 chapters: [one.chapter, one.chapter],
                 date: today(),
-                reflection: "기존 표 묵상",
               },
             ],
             decrements: [{ book: 1, chapter: 2, count: 1, expected: 2 }],
@@ -500,7 +496,6 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
                 book: one.book_id,
                 chapters: [one.chapter],
                 date: today(),
-                reflection: "새 표 묵상",
               },
             ],
             changes: [],
@@ -537,15 +532,14 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       assert.equal(saved.ownerStats.total, before.ownerStats.total + 1);
       assert.equal(saved.sheets.find((s) => s.id === first)?.name, "수정한 표");
       const recent = saved.logs.slice(0, 6);
-      for (const [action, name, note] of [
-        ["읽기 추가", "신규 표", "새 표 묵상"],
-        ["읽기 추가", "수정한 표", "기존 표 묵상"],
+      for (const [action, name] of [
+        ["읽기 추가", "신규 표"],
+        ["읽기 추가", "수정한 표"],
       ]) {
         const l = recent.find(
           (l) => l.action === action && l.detail.sheet === name,
         );
-        assert.equal(l?.reflection, note);
-        assert.ok(!JSON.stringify(l?.detail).includes(note));
+        assert.equal(l?.reflection, null);
       }
       assert.equal(
         recent.find((l) => l.action === "읽기 차감")?.reflection,
@@ -559,14 +553,6 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       await assert.rejects(change(editor, proxy, "차감"), denies(403));
       await assert.rejects(change(admin, proxy), denies(400));
       await change(admin, proxy, "부서 차감");
-      assert.ok(
-        (await get(plain)).entries.some((e) => e.reflection === "기존 표 묵상"),
-      );
-      assert.ok(
-        !JSON.stringify(await get(editor, "member=" + member)).includes(
-          "기존 표 묵상",
-        ),
-      );
       await assert.rejects(change(plain, proxy), denies(409));
     },
   );
@@ -598,6 +584,11 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         [[], [], [], []],
       );
       const reading = await view(plain, "reading", "sheet=" + first);
+      const direct = await view(plain, "reading", "primary=1");
+      assert.equal(direct.sheet?.id, first);
+      assert.deepEqual(direct.counts, reading.counts);
+      assert.equal(direct.plan, null);
+      assert.equal((await view(plain, "reading")).sheet, null);
       assert.deepEqual(reading.ownerStats, full.ownerStats);
       assert.equal(
         reading.roster.length + reading.teams.length + reading.logs.length,
@@ -709,7 +700,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
   );
   await t.test(
     "계획은 연도·부서별로 분리되고 권한, 수정 충돌과 공통 복원을 검사한다",
-    async () => {
+    async (t) => {
       const shared = (await get(plain, "year=2027")).plan!;
       const dept = before.me.department_id!;
       assert.equal(Object.keys(shared.days).length, 330);
@@ -742,6 +733,75 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       assert.deepEqual(custom.days, edit.days);
       assert.deepEqual((await get(other, "year=2027")).plan, shared);
       await assert.rejects(change(editor, edit), denies(409));
+      await t.test(
+        "체크와 무관한 날짜별 공개 댓글, 부서별 본문과 작성자 권한",
+        async () => {
+          const day = "2027-01-02";
+          const mission = (token: string, date = day, page = 0) =>
+            transaction(
+              async (db) =>
+                dashboard(
+                  db,
+                  await authenticate(db, token),
+                  new URLSearchParams({ day: date, page: String(page) }),
+                  "mission",
+                ),
+              true,
+            );
+          const initial = await mission(plain);
+          const command = {
+            type: "addComment",
+            version: custom.version,
+            day,
+            body: "  말씀을 읽고\n감사합니다.  ",
+          };
+          const requestId = randomUUID();
+          const post = () => change(plain, command, undefined, requestId);
+          assert.equal(initial.comments.length, 0);
+          assert.equal(initial.completed.length, 0);
+          for (const invalid of [
+            { body: "  " },
+            { day: "2027-02-29" },
+            { body: "가".repeat(2001) },
+            { author_id: member },
+          ]) {
+            assert.equal(
+              input.safeParse({
+                requestId,
+                command: { ...command, ...invalid },
+              }).success,
+              false,
+            );
+          }
+          await assert.rejects(
+            change(plain, { ...command, day: "2027-01-03" }),
+            denies(400),
+          );
+          await assert.rejects(change(other, command), denies(409));
+          const { id } = await post();
+          assert.equal((await post()).id, id);
+          const mine = await mission(plain);
+          assert.equal(mine.comments[0].mine, true);
+          assert.equal(mine.commentCounts[day], 1);
+          assert.deepEqual(mine.completed, initial.completed);
+          assert.deepEqual(mine.counts, initial.counts);
+          const peer = await mission(other);
+          assert.notEqual(peer.me.department_id, mine.me.department_id);
+          assert.equal(peer.comments.length, 1);
+          assert.equal(peer.comments[0].name, mine.me.name);
+          assert.equal(peer.comments[0].body, command.body.trim());
+          assert.equal(peer.comments[0].mine, false);
+          assert.equal(peer.comments[0].passage, "창세기 1–2장");
+          assert.ok(!JSON.stringify(peer.comments).includes(member));
+          assert.ok(!JSON.stringify(peer).includes("묵상 첫 줄"));
+          assert.equal((await mission(other, "2027-01-03")).comments.length, 0);
+          const remove = { type: "removeComment", id };
+          for (const token of [editor, admin, other])
+            await assert.rejects(change(token, remove), denies(403));
+          await change(plain, remove);
+          assert.equal((await mission(other)).comments.length, 0);
+        },
+      );
       await change(admin, {
         type: "inheritPlan",
         department: dept,
@@ -782,7 +842,6 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
                 book: 1,
                 chapters: [1, 1, 2],
                 date: y + "-01-31",
-                reflection: "개인 노트",
               },
               { book: 1, chapters: [1, 3, 4], date: y + "-02-01" },
             ],
@@ -816,7 +875,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         const masked = await detail(token);
         assert.deepEqual(masked.roster, []);
         assert.deepEqual(masked.members, []);
-        assert.ok(!JSON.stringify(masked).includes("개인 노트"));
+        assert.ok(masked.entries.every((e) => e.reflection === null));
       }
       const roster = await detail(editor);
       assert.equal(roster.roster.find((r) => r.id === member)?.monthly, 2);
@@ -935,35 +994,31 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     assert.equal(my(result).count, 1189);
     assert.ok(result.sheets.every((s) => s.rounds === 0));
   });
-  await t.test(
-    "한 요청으로 66권 1,189장과 각 권의 묵상을 저장한다",
-    async () => {
-      const sheet = (await get(other)).sheets[0].id;
-      const reading = {
-        type: "readBatch",
-        sheet,
-        date: today(),
-        selections: books.map((b) => ({
-          book: b.id,
-          chapters: Array.from({ length: b.size }, (_, i) => i + 1),
-          reflection: b.name.padEnd(2000, "가"),
-        })),
-      };
-      assert.deepEqual(await change(other, reading), { added: 1189 });
-      const saved = await get(other, "sheet=" + sheet);
-      assert.equal(saved.sheet?.rounds, 1);
-      const physical = await transaction(
-        (db) =>
-          db.one(
-            "select count(*)::int as rows from reading_events where sheet_id=$1 and reflection is not null",
-            [sheet],
-          ),
-        true,
-      );
-      assert.equal(physical.rows, 66);
-      assert.equal(saved.logs.filter((l) => l.reflection).length, 66);
-    },
-  );
+  await t.test("한 요청으로 66권 1,189장을 66개 범위로 저장한다", async () => {
+    const sheet = (await get(other)).sheets[0].id;
+    const reading = {
+      type: "readBatch",
+      sheet,
+      date: today(),
+      selections: books.map((b) => ({
+        book: b.id,
+        chapters: Array.from({ length: b.size }, (_, i) => i + 1),
+      })),
+    };
+    assert.deepEqual(await change(other, reading), { added: 1189 });
+    const saved = await get(other, "sheet=" + sheet);
+    assert.equal(saved.sheet?.rounds, 1);
+    const physical = await transaction(
+      (db) =>
+        db.one(
+          "select count(*)::int as rows from reading_events where sheet_id=$1 and mutation_id=$2 and reflection is null",
+          [sheet, saved.logs[0].detail.mutationId],
+        ),
+      true,
+    );
+    assert.equal(physical.rows, 66);
+    assert.equal(saved.logs.filter((l) => l.reflection).length, 0);
+  });
   await t.test(
     "기존 기록으로 집계표를 다시 채워도 개인 진도와 부서 순위, 묵상 이력이 같다",
     async () => {

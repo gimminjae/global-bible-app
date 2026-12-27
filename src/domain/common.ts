@@ -88,7 +88,18 @@ export type Audit = {
   time: string;
   detail: Record<string, unknown>;
 };
+export type MissionComment = {
+  id: string;
+  name: string;
+  mine: boolean;
+  passage: string;
+  body: string;
+  time: string;
+};
+export const COMMENT_PAGE_SIZE = 30;
 export type Dashboard = {
+  commentCounts: Record<string, number>;
+  comments: MissionComment[];
   ownerStats: Stats;
   ownerIncluded: boolean;
   firstSheetId: string | null;

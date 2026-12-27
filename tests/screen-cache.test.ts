@@ -46,3 +46,19 @@ test("화면별 조회 키에 임시 표 ID를 포함하지 않으며 저장 후
   assert.equal(cache.get(v), undefined);
   assert.equal(cache.get(rank), undefined);
 });
+
+test("내 읽기표의 첫 표와 목록을 구분하고 날짜별 댓글은 다시 불러온다", () => {
+  const d = example("a"),
+    cache = new ScreenCache();
+  const v = { path: "/reading" };
+  cache.remember(v, d);
+  assert.equal(cache.get({ ...v, list: true }), undefined);
+  assert.equal(screenRequest(v, d), "reading?year=2026&primary=1");
+  const mission = { path: "/mission", day: "2026-01-02", page: 2 };
+  assert.equal(
+    screenRequest(mission, d),
+    "mission?year=2026&day=2026-01-02&page=2",
+  );
+  cache.remember(mission, d);
+  assert.equal(cache.get(mission), undefined);
+});

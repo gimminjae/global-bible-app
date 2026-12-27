@@ -1,6 +1,7 @@
 import {
   BookOpen,
   CalendarDays,
+  MessageCircle,
   ChevronRight,
   Users,
   PenLine,
@@ -173,25 +174,36 @@ export function Home() {
             </h2>
           )}
           <Progress row={d.ownerStats} />
-          <button
-            className="btn"
-            onClick={() =>
-              first
-                ? go("/reading", { sheet: first, day: date })
-                : blocked
-                  ? go("/reading")
-                  : go("/reading", { draft: "new" })
-            }
-          >
-            <PenLine size={18} />
-            {blocked
-              ? "기록 보기"
-              : first && d.year > Number(now.slice(0, 4))
-                ? "읽기표 미리보기"
-                : first
-                  ? "읽기 기록하기"
-                  : "읽기표 만들기"}
-          </button>
+          <div className="missionActions">
+            <button
+              className="btn"
+              onClick={() =>
+                first
+                  ? go("/reading", { sheet: first })
+                  : blocked
+                    ? go("/reading")
+                    : go("/reading", { draft: "new" })
+              }
+            >
+              <PenLine size={18} />
+              {blocked
+                ? "기록 보기"
+                : first && d.year > Number(now.slice(0, 4))
+                  ? "읽기표 미리보기"
+                  : first
+                    ? "읽기 기록하기"
+                    : "읽기표 만들기"}
+            </button>
+            {date && (
+              <button
+                className="soft"
+                onClick={() => go("/mission", { day: date })}
+              >
+                <MessageCircle size={17} />
+                묵상 댓글 {d.commentCounts[date] ?? 0}
+              </button>
+            )}
+          </div>
         </div>
       </section>
       {d.year < 2027 && d.years.some((y) => y.year === 2027) && (
@@ -248,7 +260,10 @@ export function Home() {
         <section className="card pad">
           <div className="between">
             <h2>최근 읽기 기록</h2>
-            <button className="link" onClick={() => go("/reading")}>
+            <button
+              className="link"
+              onClick={() => go("/reading", { list: true })}
+            >
               전체 보기 <ChevronRight />
             </button>
           </div>

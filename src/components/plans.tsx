@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
+  MessageCircle,
   ChevronRight,
   Pencil,
   Plus,
@@ -146,8 +147,13 @@ export function Plans() {
   const dates = Object.keys(days).sort();
   const now = today();
   const focus = nearestDay(days, now);
-  const [month, setMonth] = useState(focus ? monthOf(focus) : d.month);
+  const [month, setMonth] = useState(
+    view.month ?? (focus ? monthOf(focus) : d.month),
+  );
   const list = dates.filter((t) => monthOf(t) === month);
+  const archived = Object.keys(d.commentCounts)
+    .filter((t) => monthOf(t) === month && !days[t])
+    .sort();
   const complete = new Set(d.completed);
   const total = dates.reduce((n, date) => n + chaptersOf(days[date]).length, 0);
   const base = { department, year, version: plan?.version ?? null };
@@ -266,7 +272,7 @@ export function Plans() {
           <small>
             {list.length}일 ·{" "}
             {list.reduce((n, date) => n + chaptersOf(days[date]).length, 0)}장
-            {own ? " · 날짜를 선택하면 내 읽기표로 이동합니다." : ""}
+            {own ? " · 날짜를 누르면 미션과 묵상 댓글이 열립니다." : ""}
           </small>
         )}
         {list.map((date) => {
@@ -278,9 +284,8 @@ export function Plans() {
                 className="planRow grow"
                 disabled={!own}
                 onClick={() =>
-                  go("/reading", {
+                  go("/mission", {
                     day: date,
-                    sheet: d.firstSheetId ?? undefined,
                     month,
                   })
                 }
@@ -294,7 +299,7 @@ export function Plans() {
                   <small>
                     {date === now ? "오늘 · " : ""}
                     {own ? done + " / " : ""}
-                    {tasks.length}장
+                    {tasks.length}장 · 묵상 댓글 {d.commentCounts[date] ?? 0}
                   </small>
                 </span>
                 {own &&
@@ -316,7 +321,20 @@ export function Plans() {
             </div>
           );
         })}
-        {!list.length && <Empty>이 달에 지정한 본문이 없습니다.</Empty>}
+        {archived.map((day) => (
+          <button
+            className="listrow w-full text-left"
+            key={day}
+            onClick={() => go("/mission", { day, month })}
+          >
+            <MessageCircle size={16} />
+            {shortDate(day)} 묵상 댓글 {d.commentCounts[day]}
+            <ChevronRight size={16} />
+          </button>
+        ))}
+        {!list.length && !archived.length && (
+          <Empty>이 달에 지정한 본문이 없습니다.</Empty>
+        )}
       </section>
     </>
   );

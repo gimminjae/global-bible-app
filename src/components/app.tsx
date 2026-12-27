@@ -28,6 +28,7 @@ import {
 } from "./ui";
 import { ScreenCache, screenRequest } from "./screen-cache";
 import { Home, Ranking, Departments } from "./overview";
+import { Mission } from "./mission";
 import { Plans } from "./plans";
 import { Reading } from "./reading";
 import { Admin, Profile } from "./admin";
@@ -43,13 +44,17 @@ const routes = [
 function readView(): View {
   const q = new URLSearchParams(location.search);
   return {
-    path: location.pathname,
+    path:
+      location.pathname === "/mission" && !q.get("day")
+        ? "/plans"
+        : location.pathname,
     year: Number(q.get("year")) || undefined,
     month: Number(q.get("month")) || undefined,
     day: q.get("day") || undefined,
     member: q.get("member") || undefined,
     sheet: q.get("sheet") || undefined,
     draft: q.get("draft") || undefined,
+    list: q.get("list") === "true",
     department: q.get("department") || undefined,
     book: Number(q.get("book")) || undefined,
     chapter: Number(q.get("chapter")) || undefined,
@@ -84,22 +89,28 @@ export default function App({
   const channel = useRef<BroadcastChannel | null>(null);
   const sequence = useRef(0),
     lock = useRef(false);
-  const hasDraft = useRef<{ owner: string; year: number; me: string } | null>(
-    null,
-  );
+  const hasDraft = useRef<{
+    owner: string;
+    year: number;
+    me: string;
+    path: string;
+  } | null>(null);
   const activeUrl = useRef("");
   const canLeave = useCallback((v: View) => {
     const draft = hasDraft.current;
     if (lock.current && draft) return false;
     if (!draft) return true;
     if (
-      v.path === "/reading" &&
+      (v.path === "/reading" || v.path === "/mission") &&
+      v.path === draft.path &&
       (v.member || draft.me) === draft.owner &&
       v.year === draft.year
     )
       return true;
     return window.confirm(
-      "저장하지 않은 읽기표 변경 사항이 있습니다. 모두 버리고 이동할까요?",
+      draft.path === "/mission"
+        ? "작성 중인 댓글이나 저장하지 않은 읽기 기록을 버리고 이동할까요?"
+        : "저장하지 않은 읽기표 변경 사항이 있습니다. 모두 버리고 이동할까요?",
     );
   }, []);
   const reset = useCallback(
@@ -499,7 +510,10 @@ export default function App({
                 key={path}
                 onClick={() => go(path)}
                 aria-current={
-                  path === (pending ?? view).path ? "page" : undefined
+                  path === (pending ?? view).path ||
+                  (path === "/plans" && (pending ?? view).path === "/mission")
+                    ? "page"
+                    : undefined
                 }
               >
                 <Icon size={19} />
@@ -514,7 +528,9 @@ export default function App({
                 aria-label="연도"
                 value={pending?.year ?? data.year}
                 onChange={(e) =>
-                  go(view.path, { year: Number(e.target.value) })
+                  go(view.path === "/mission" ? "/plans" : view.path, {
+                    year: Number(e.target.value),
+                  })
                 }
               >
                 {data.years.map((y) => (
@@ -534,7 +550,9 @@ export default function App({
         <div className="wrap page pagePending" role="status">
           <div className="between">
             <strong>
-              {routes.find(([path]) => path === pending.path)?.[1] ?? "홈"}
+              {pending.path === "/mission"
+                ? "말씀 미션"
+                : (routes.find(([path]) => path === pending.path)?.[1] ?? "홈")}
             </strong>
             <span className="muted">불러오는 중</span>
           </div>
@@ -553,8 +571,8 @@ export default function App({
         hidden={!!pending}
         className="wrap page"
         key={
-          view.path === "/reading"
-            ? ["reading", data.me.id, data.owner.id, data.year].join(":")
+          view.path === "/reading" || view.path === "/mission"
+            ? [view.path, data.me.id, data.owner.id, data.year].join(":")
             : [
                 view.path,
                 view.sheet,
@@ -573,6 +591,8 @@ export default function App({
         )}
         {view.path === "/reading" ? (
           <Reading />
+        ) : view.path === "/mission" ? (
+          <Mission />
         ) : view.path === "/plans" ? (
           <Plans />
         ) : view.path === "/rankings" ? (
