@@ -1,4 +1,9 @@
-import { balance, recoveryWarning } from "@/domain/avatar";
+import {
+  balance,
+  deductionWarning,
+  randomSettlement,
+  recoveryWarning,
+} from "@/domain/avatar";
 import { useEffect, useRef, useState } from "react";
 import { useReadingDraft, type ReadingEditor } from "./reading-draft";
 import { Logs } from "./admin";
@@ -743,7 +748,13 @@ export function ReadingBar({ editor }: { editor: ReadingEditor }) {
             <p className="muted">
               추가 {count}회 · 차감 {removed}회 · 설정 변경 {other}건
             </p>
-            {risk && <p className="error">{recoveryWarning}</p>}
+            {risk && (
+              <p className="error">
+                {d.owner.id === d.me.id
+                  ? deductionWarning(d.wallet, removed - count)
+                  : recoveryWarning + " " + randomSettlement}
+              </p>
+            )}
             {needReason(d) && (
               <p className="muted">
                 이번에 저장하는 모든 변경에 같은 사유가 기록됩니다.

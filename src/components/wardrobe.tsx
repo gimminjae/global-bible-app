@@ -16,6 +16,9 @@ import {
 } from "lucide-react";
 import {
   balance,
+  RANDOM_COST,
+  netPoints,
+  randomSettlement,
   purchases,
   points,
   outfits,
@@ -46,8 +49,6 @@ const tabs = [
   ["얼굴", Smile],
   ["내 옷장", ShoppingBag],
 ] as const;
-const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
-const index = (list: string[]) => Math.floor(Math.random() * list.length);
 
 export function Credit({ n }: { n: number }) {
   return (
@@ -200,21 +201,44 @@ export function Wardrobe() {
     price === 0 || wallet.owned.includes(id);
   const choose: Choose = (change) =>
     setDraft({ version, look: { ...look, ...change }, visible });
+  const canRoll = available >= RANDOM_COST;
   function randomize() {
-    choose({
-      hair: index(hairs),
-      expression: index(expressions),
-      skin: index(skinTones),
-      glasses: Math.random() < 0.4,
-      hairColor: index(hairColors),
-      background: pick([
-        ...backgrounds.map((_, i) => i),
-        ...scenes
-          .filter(({ id, price }) => unlocked(id, price))
-          .map((scene) => scene.index),
-      ]),
-      outfit: pick(costumes.filter((id) => unlocked(id, outfits[id].price))),
-      prop: pick(accessories.filter((id) => unlocked(id, props[id].price))),
+    if (!canRoll || busy) return;
+    const requestId = crypto.randomUUID();
+    open({
+      title: "랜덤 꾸미기",
+      label: points(RANDOM_COST) + " 사용하고 돌리기",
+      content: (
+        <div className="avOrder">
+          <div className="between">
+            사용 후 잔액
+            <Credit n={available - RANDOM_COST} />
+          </div>
+          <p>
+            무료 아이템과 보유한 아이템으로 새 모습을 만들어요. 프로필에
+            적용하려면 결과를 보고 저장해 주세요.
+          </p>
+          <small>
+            돌릴 때마다 {points(RANDOM_COST)}가 차감돼요. 저장하지 않거나
+            원래대로 돌려도 포인트는 돌아오지 않아요.
+          </small>
+        </div>
+      ),
+      onSubmit: async () => {
+        const result = await save(
+          { type: "randomAvatar", version, expectedCost: RANDOM_COST },
+          undefined,
+          requestId,
+        );
+        if (result.preview) {
+          choose(result.preview);
+          notify(
+            "랜덤 꾸미기 −" +
+              points(RANDOM_COST) +
+              " · 마음에 들면 저장해 주세요.",
+          );
+        }
+      },
     });
   }
   useEffect(() => {
@@ -292,6 +316,14 @@ export function Wardrobe() {
             아이템 구매<b>-{points(wallet.spent)}</b>
           </div>
           <div className="between">
+            랜덤 꾸미기<b>-{points(wallet.randomSpent ?? 0)}</b>
+          </div>
+          {netPoints(wallet) < 0 && (
+            <div className="between">
+              다음 적립 시 정산할 금액<b>{points(-netPoints(wallet))}</b>
+            </div>
+          )}
+          <div className="between">
             현재 잔액
             <Credit n={available} />
           </div>
@@ -303,6 +335,9 @@ export function Wardrobe() {
             읽기 횟수를 줄이거나 댓글을 삭제하면 그만큼 차감돼요.{" "}
             {recoveryWarning}
             회수된 아이템은 다시 구매할 수 있어요.
+          </small>
+          <small>
+            랜덤 꾸미기는 한 번에 {points(RANDOM_COST)}예요. {randomSettlement}
           </small>
         </div>
       ),
@@ -421,10 +456,15 @@ export function Wardrobe() {
               <button
                 className="soft"
                 onClick={randomize}
-                title="무료와 보유 아이템만 사용"
+                disabled={busy || !canRoll}
+                title={
+                  canRoll
+                    ? "무료와 보유 아이템만 사용"
+                    : points(RANDOM_COST - available) + " 부족해요"
+                }
               >
                 <Dices size={17} />
-                랜덤
+                랜덤 {points(RANDOM_COST)}
               </button>
             </div>
             <button

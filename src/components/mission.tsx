@@ -1,4 +1,4 @@
-import { balance, recoveryNotice, recoveryWarning } from "@/domain/avatar";
+import { balance, recoveryNotice, deductionWarning } from "@/domain/avatar";
 import { useRef, useState, useEffect } from "react";
 import {
   BookOpen,
@@ -243,7 +243,9 @@ export function Mission() {
       content: (
         <>
           <p>내가 작성한 묵상 댓글을 삭제할까요? 적립된 1P도 차감됩니다.</p>
-          {balance(d.wallet) < 1 && <p className="error">{recoveryWarning}</p>}
+          {balance(d.wallet) < 1 && (
+            <p className="error">{deductionWarning(d.wallet, 1)}</p>
+          )}
         </>
       ),
       onSubmit: async () => {

@@ -46,6 +46,11 @@ export type ModalData = {
   onSubmit?: (fields: Fields) => Promise<unknown>;
   reason?: boolean;
 };
+export type ChangeResult = {
+  id?: string;
+  recovered?: RecoveredItem[];
+  preview?: Look;
+};
 export type AppContext = {
   data: Dashboard;
   view: View;
@@ -65,7 +70,7 @@ export type AppContext = {
     reason?: string,
     requestId?: string,
     afterSave?: View,
-  ) => Promise<{ id?: string; recovered?: RecoveredItem[] }>;
+  ) => Promise<ChangeResult>;
   run: (f: () => Promise<unknown>) => Promise<void>;
   logout: () => Promise<void>;
 };

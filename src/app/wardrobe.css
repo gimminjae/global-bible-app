@@ -128,8 +128,13 @@
   gap: 8px;
 }
 .avTools .soft {
+  white-space: nowrap;
   flex: 1;
   padding: 7px 4px;
+}
+.avTools .soft:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .avToggle {
   font-size: 0.92rem;

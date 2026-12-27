@@ -55,6 +55,7 @@ export function Logs() {
     admin: "관리자",
     editor: "임원",
     revokedItems: "회수한 아이템",
+    randomCost: "랜덤 사용 포인트",
     restoredPoints: "복원 포인트",
     balance: "잔액",
     deletedDates: "삭제한 날짜",

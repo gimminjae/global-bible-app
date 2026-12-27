@@ -25,6 +25,7 @@ import {
   Problem,
   type View,
   type ModalData,
+  type ChangeResult,
 } from "./ui";
 import { ScreenCache, screenRequest } from "./screen-cache";
 import { Home, Ranking, Departments } from "./overview";
@@ -311,10 +312,7 @@ export default function App({
     const endpoint = screenRequest(dest, data, true);
     const submit = () =>
       api<{
-        result?: {
-          id?: string;
-          recovered?: import("@/domain/avatar").RecoveredItem[];
-        };
+        result?: ChangeResult;
         state?: Dashboard;
         home?: boolean;
         signedOut?: boolean;

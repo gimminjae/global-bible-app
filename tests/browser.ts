@@ -469,6 +469,11 @@ try {
     const tile = (name: string) =>
       p.locator(".avTile").filter({ hasText: name });
     assert.equal(d.wallet.chapters, 6);
+    await button("랜덤 5P").click();
+    await heading("랜덤 꾸미기");
+    await p.locator("dialog").getByText("1P", { exact: true }).waitFor();
+    await button("닫기").click();
+    assert.equal((await state()).wallet.randomSpent, 0);
     await button("포인트 내역 6P").click();
     await heading("내 포인트");
     await button("확인").click();
@@ -504,6 +509,7 @@ try {
     assert.deepEqual(calls, []);
     await button("5P 사용하고 저장").click();
     await button("포인트 내역 1P").waitFor();
+    assert.ok(await button("랜덤 5P").isDisabled());
     assert.deepEqual(calls, ["/api/change"]);
     await p.reload();
     await heading("아바타 꾸미기");
@@ -1127,7 +1133,32 @@ try {
       assert.equal(cleared.spent, 0);
       assert.equal(cleared.chapters, 3);
       assert.equal(cleared.look.background, 0);
+      await press("창세기 5장 0회");
+      await press("창세기 6장 0회");
+      await press("한 번에 저장");
+      await viewer.locator(".selectionBar").waitFor({ state: "detached" });
+      await viewer.goto(origin + "/avatar");
+      await press("랜덤 5P");
+      await press("5P 사용하고 돌리기");
+      await viewer.getByRole("button", { name: "포인트 내역 0P" }).waitFor();
+      const rolled = await walletState();
+      assert.equal(rolled.randomSpent, 5);
+      assert.deepEqual(rolled.look, cleared.look);
+      assert.ok(
+        await viewer.getByRole("button", { name: "랜덤 5P" }).isDisabled(),
+      );
+      await press("원래대로");
+      await viewer.reload();
+      await press("포인트 내역 0P");
+      await viewer
+        .locator("dialog")
+        .getByText("-5P", { exact: true })
+        .waitFor();
+      assert.equal((await walletState()).randomSpent, 5);
       await viewer.close();
+      console.log(
+        "랜덤 확인 취소 0P · 실행 5P · 원래대로와 새로고침 후에도 사용료 유지 확인",
+      );
       console.log(
         "유료 배경 착용 → 차감 전 경고 → 회수 및 4P 복원 → 기본 배경 확인",
       );

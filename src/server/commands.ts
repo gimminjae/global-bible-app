@@ -1,4 +1,10 @@
-import { saveAvatar, updateAvatar, reconcileWallet } from "./avatar";
+import {
+  randomAvatar,
+  rollAvatar,
+  saveAvatar,
+  updateAvatar,
+  reconcileWallet,
+} from "./avatar";
 import { addComment, removeComment, changeComment } from "./comments";
 import { z } from "zod";
 import { Db, check, digest, normalize, passwordHash } from "./db";
@@ -92,6 +98,7 @@ const profile = { name, login: name, department: id.nullable() };
 const command = z.discriminatedUnion("type", [
   readingBatch,
   saveAvatar,
+  randomAvatar,
   addComment,
   removeComment,
   planCommand,
@@ -182,6 +189,7 @@ async function handle(
   { command: c, reason }: Body,
   mid: string,
 ) {
+  if (c.type === "randomAvatar") return rollAvatar(db, me.id, c);
   if (c.type === "saveAvatar") return updateAvatar(db, me.id, c);
   if (c.type === "addComment") return changeComment(db, me, c);
   if (c.type === "removeComment") {

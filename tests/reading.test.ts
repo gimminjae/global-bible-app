@@ -1,6 +1,8 @@
 import {
   balance,
   initialLook,
+  netPoints,
+  type Look,
   purchases,
   starterLook,
 } from "../src/domain/avatar";
@@ -124,7 +126,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         await authenticate(db, token),
         input.parse({ command, requestId, reason }),
       ),
-    ) as Promise<{ id: string }>;
+    ) as Promise<{ id: string; preview?: Look }>;
   const denies = (status: number) => (e: unknown) =>
     e instanceof HttpError && e.status === status;
   const before = await get(plain);
@@ -1393,6 +1395,95 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       await change(user, { ...wear, version: over.version });
       assert.deepEqual((await get(user)).wallet.owned, ["wheat"]);
       assert.equal(balance((await get(user)).wallet), 0);
+    },
+  );
+  await t.test(
+    "랜덤 5P 결제는 동시 요청과 재시도에 안전하며, 결과 저장과 읽기 정산을 분리한다",
+    async () => {
+      const user = await sign("박지민");
+      const initial = await get(user);
+      const sheet = initial.sheets[0].id;
+      const roll = {
+        type: "randomAvatar",
+        expectedCost: 5,
+        version: initial.wallet.version,
+      };
+      const earn = (chapters: number[]) =>
+        change(user, { ...read, sheet, chapters });
+      const deduct = (chapter: number) =>
+        change(user, { ...minus(sheet, 1, chapter), member: initial.me.id });
+      assert.deepEqual(initial.wallet.owned, ["wheat"]);
+      assert.equal(balance(initial.wallet), 0);
+      for (const invalid of [
+        { expectedCost: 0 },
+        { member },
+        { expectedCost: 4 },
+        { preview: initialLook },
+      ]) {
+        assert.equal(
+          input.safeParse({
+            command: { ...roll, ...invalid },
+            requestId: randomUUID(),
+          }).success,
+          false,
+        );
+      }
+      await earn([3, 4, 5, 6]);
+      await assert.rejects(change(user, roll), denies(409));
+      assert.equal((await get(user)).wallet.randomSpent, 0);
+      await earn([7]);
+      await assert.rejects(
+        change(user, { ...roll, version: randomUUID() }),
+        denies(409),
+      );
+      const key = randomUUID();
+      const [a, b] = await Promise.all([
+        change(user, roll, undefined, key),
+        change(user, roll, undefined, key),
+      ]);
+      assert.deepEqual(a, b);
+      assert.ok(a.preview);
+      assert.deepEqual(purchases(a.preview, initial.wallet.owned), []);
+      const paid = await get(user);
+      assert.deepEqual(paid.wallet.look, initial.wallet.look);
+      assert.equal(paid.wallet.randomSpent, 5);
+      assert.equal(balance(paid.wallet), 0);
+      assert.equal(
+        paid.logs.filter((l) => l.action === "아바타 랜덤").length,
+        1,
+      );
+      await earn([8, 9, 10, 11, 12]);
+      const attempts = await Promise.allSettled([
+        change(user, roll),
+        change(user, roll),
+      ]);
+      assert.equal(attempts.filter((t) => t.status === "fulfilled").length, 1);
+      await change(user, {
+        ...buy,
+        version: roll.version,
+        look: a.preview,
+        expectedCost: 0,
+      });
+      const saved = await get(user);
+      assert.deepEqual(saved.wallet.look, a.preview);
+      assert.equal(saved.wallet.randomSpent, 10);
+      assert.equal(balance(saved.wallet), 0);
+      await deduct(12);
+      const recovered = await get(user);
+      assert.deepEqual(recovered.wallet.owned, []);
+      assert.equal(balance(recovered.wallet), 1);
+      await deduct(11);
+      await deduct(10);
+      const pending = await get(user);
+      assert.equal(balance(pending.wallet), 0);
+      assert.equal(netPoints(pending.wallet), -1);
+      assert.equal(pending.wallet.randomSpent, 10);
+      assert.equal(
+        pending.logs.filter((l) => l.action === "아바타 회수").length,
+        2,
+      );
+      await earn([10, 11]);
+      assert.equal(balance((await get(user)).wallet), 1);
     },
   );
   await t.test(

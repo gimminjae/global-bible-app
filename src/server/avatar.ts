@@ -1,6 +1,9 @@
 import { z } from "zod";
 import {
   balance,
+  RANDOM_COST,
+  netPoints,
+  type Look,
   purchases,
   outfits,
   props,
@@ -48,13 +51,22 @@ export const saveAvatar = z
   })
   .strict();
 
-// Only the authenticated member's dashboard receives a wallet. Lifetime net
-// totals include repeat readings and exclude deleted comments without a second ledger.
+export const randomAvatar = z
+  .object({
+    type: z.literal("randomAvatar"),
+    version: saveAvatar.shape.version,
+    expectedCost: z.literal(RANDOM_COST),
+  })
+  .strict();
+
+// Only the actor's wallet includes fees. Use the original price of each roll
+// from the append-only, target-indexed log, even if pricing changes later.
 export const walletSql = (actor: "c.actor" | "$1::uuid") => `(
   select json_build_object(
     'chapters',coalesce((select sum(total) from member_reading_totals where member_id=${actor}),0),
     'comments',(select count(*) from mission_comments where author_id=${actor}),
     'spent',coalesce(sum(p.cost),0),
+    'randomSpent',(select coalesce(sum((detail->>'randomCost')::int),0) from audit_logs where target=${actor} and action='아바타 랜덤'),
     'owned',coalesce(json_agg(p.item_id order by p.item_id) filter(where p.item_id is not null),'[]'::json),
     'look',a.look,'visible',coalesce(a.visible,true),'version',a.version
   ) from (select ${actor} as viewer) v
@@ -72,10 +84,10 @@ async function lockWallet(db: Db, member: string) {
   );
 }
 
-export async function updateAvatar(
+async function currentWallet(
   db: Db,
   actor: string,
-  c: z.infer<typeof saveAvatar>,
+  version: Wallet["version"],
 ) {
   await lockWallet(db, actor);
   const { wallet } = await db.one<{ wallet: Wallet }>(
@@ -83,10 +95,61 @@ export async function updateAvatar(
     [actor],
   );
   check(
-    wallet.version === c.version,
+    wallet.version === version,
     "다른 곳에서 아바타가 변경됐습니다. 새로고침 후 다시 확인해 주세요.",
     409,
   );
+  return wallet;
+}
+
+function randomLook(owned: string[]): Look {
+  const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+  const index = (list: string[]) => Math.floor(Math.random() * list.length);
+  const unlocked = (id: string, price: number) => !price || owned.includes(id);
+  const costumes = Object.keys(outfits) as Outfit[];
+  const accessories = Object.keys(props) as Prop[];
+  return {
+    hair: index(hairs),
+    expression: index(expressions),
+    skin: index(skinTones),
+    glasses: Math.random() < 0.4,
+    hairColor: index(hairColors),
+    background: pick([
+      ...backgrounds.map((_, i) => i),
+      ...scenes.filter((s) => unlocked(s.id, s.price)).map((s) => s.index),
+    ]),
+    outfit: pick(costumes.filter((id) => unlocked(id, outfits[id].price))),
+    prop: pick(accessories.filter((id) => unlocked(id, props[id].price))),
+  };
+}
+
+export async function rollAvatar(
+  db: Db,
+  actor: string,
+  c: z.infer<typeof randomAvatar>,
+) {
+  const wallet = await currentWallet(db, actor, c.version);
+  const available = balance(wallet);
+  check(
+    available >= RANDOM_COST,
+    "랜덤 꾸미기에 필요한 포인트가 부족합니다.",
+    409,
+  );
+  const preview = randomLook(wallet.owned);
+  // Keep the preview in the idempotent mutation response, never in the public profile.
+  await db.all(
+    `insert into audit_logs(actor,target,action,detail) values($1,$1,'아바타 랜덤',$2)`,
+    [actor, { randomCost: RANDOM_COST, balance: available - RANDOM_COST }],
+  );
+  return { preview, spent: RANDOM_COST };
+}
+
+export async function updateAvatar(
+  db: Db,
+  actor: string,
+  c: z.infer<typeof saveAvatar>,
+) {
+  const wallet = await currentWallet(db, actor, c.version);
   const fresh = purchases(c.look, wallet.owned);
   const cost = fresh.reduce((sum, item) => sum + item.price, 0);
   check(
@@ -128,8 +191,8 @@ export async function reconcileWallet(
     `select ${walletSql("$1::uuid")} as wallet`,
     [member],
   );
-  let short = -balance(wallet);
-  if (short <= 0) return {};
+  let short = -netPoints(wallet);
+  if (short <= 0 || wallet.spent === 0) return {};
   const candidates = await db.all<{ item_id: string; cost: number }>(
     "select item_id,cost from avatar_purchases where member_id=$1 and revoked_at is null and cost>0 order by random()",
     [member],
@@ -141,7 +204,7 @@ export async function reconcileWallet(
     if (short <= 0) break;
   }
   check(
-    short <= 0 && wallet.look,
+    recovered.length > 0 && wallet.look,
     "포인트 정산에 실패했습니다. 다시 시도해 주세요.",
     409,
   );
@@ -168,7 +231,7 @@ export async function reconcileWallet(
         mutationId,
         revokedItems: recovered.map((item) => item.name),
         restoredPoints: recovered.reduce((sum, item) => sum + item.cost, 0),
-        balance: -short,
+        balance: Math.max(0, -short),
       },
     ],
   );

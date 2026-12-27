@@ -250,16 +250,22 @@ export function starterLook(seed: number): Look {
     prop: pick(3) === 0 ? "sprig" : "none",
   };
 }
+export const RANDOM_COST = 5;
 export type Wallet = {
   chapters: number;
   comments: number;
   spent: number;
+  randomSpent: number;
   owned: string[];
   version: string | null;
   look: Look | null;
   visible: boolean;
 };
-export const balance = (w: Wallet) => w.chapters + w.comments - w.spent;
+// A used roll is not an owned item. Corrections can exhaust all purchases,
+// in which case new earnings cover the outstanding fee before they are spendable.
+export const netPoints = (w: Wallet) =>
+  w.chapters + w.comments - w.spent - (w.randomSpent ?? 0);
+export const balance = (w: Wallet) => Math.max(0, netPoints(w));
 export function purchases(look: Look, owned: string[]) {
   const scene = sceneFor(look.background);
   return [
@@ -284,5 +290,16 @@ export function recoveryNotice(items?: RecoveredItem[]) {
     " 복원"
   );
 }
+export const randomSettlement =
+  "이미 쓴 랜덤 사용료 중 부족한 금액은 다음 적립분에서 먼저 정산해요.";
 export const recoveryWarning =
   "적립한 포인트보다 사용한 포인트가 많아지면 잔액이 0P 이상이 될 때까지 구매 아이템을 무작위로 회수하고 구매액을 돌려드려요. 무료 아이템은 유지돼요.";
+
+export function deductionWarning(wallet: Wallet, amount: number) {
+  return [
+    wallet.spent > 0 && recoveryWarning,
+    netPoints(wallet) + wallet.spent < amount && randomSettlement,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
