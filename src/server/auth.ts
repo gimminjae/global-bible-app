@@ -1,8 +1,27 @@
 import { randomBytes } from "node:crypto";
 import { verify } from "@node-rs/argon2";
 import { check, Db, digest, normalize, passwordHash } from "./db";
-import type { Member } from "../domain/common";
-export const publicAvatar = `(select av.look from member_avatars av where av.member_id=m.id and av.visible) avatar`;
+import type { Member, Person } from "../domain/common";
+import { starterLook } from "../domain/avatar";
+
+// Only a missing wardrobe row gets a starter. A hidden look stays private.
+export const profiles =
+  "(members m left join member_avatars av on av.member_id=m.id)";
+export const publicAvatar = `case when av.visible then av.look end avatar,
+  case when av.member_id is null then hashtext(m.id::text) end avatar_seed`;
+
+// Keep the seed server-side, including on comments where member IDs are private.
+export function withAvatar<
+  T extends Pick<Person, "avatar"> & { photo?: string | null },
+>({ avatar_seed, ...profile }: T & { avatar_seed?: number | null }) {
+  if (avatar_seed == null) return profile;
+  return {
+    ...profile,
+    avatar: starterLook(avatar_seed),
+    // A pre-existing photo still wins on screens allowed to show it.
+    ...(profile.photo ? { preferPhoto: true } : {}),
+  };
+}
 export const personFields = `${publicAvatar},m.id,m.name,m.department_id,m.admin,m.active,
  exists(select 1 from department_editors e where e.member_id=m.id and e.department_id=m.department_id) editor,
  (select id from image_assets i where i.member_id=m.id and status='ready') photo`;
@@ -30,12 +49,12 @@ export function allowWrite(me: Member, owner: { id: string }) {
 }
 export async function authenticate(db: Db, token: string, changing = false) {
   const me = await db.first<Member>(
-    `select ${memberFields} from members m join sessions s on s.member_id=m.id where s.token_hash=$1 and expires_at>now() and m.active`,
+    `select ${memberFields} from ${profiles} join sessions s on s.member_id=m.id where s.token_hash=$1 and expires_at>now() and m.active`,
     [digest(token)],
   );
   check(me, "다시 로그인해 주세요.", 401);
   check(changing || !me.must_change, "먼저 비밀번호를 변경해 주세요.", 428);
-  return me;
+  return withAvatar(me);
 }
 const dummy = passwordHash(randomBytes(24).toString("hex"));
 export async function login(

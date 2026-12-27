@@ -52,7 +52,7 @@ export function Credit({ n }: { n: number }) {
 }
 export function WardrobeLink() {
   const {
-    data: { wallet },
+    data: { wallet, me },
     go,
   } = useApp();
   // An older Edge Function may still serve the home screen during rollout.
@@ -64,7 +64,7 @@ export function WardrobeLink() {
       onClick={() => go("/avatar")}
     >
       <span className="avLinkArt">
-        <AvatarArt look={wallet.look ?? initialLook} />
+        <AvatarArt look={wallet.look ?? me.avatar ?? initialLook} />
       </span>
       <span className="grow">
         <strong>아바타 꾸미기</strong>
@@ -167,7 +167,7 @@ export function Wardrobe() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [tab, setTab] = useState<string>("의상");
   const retry = useRef<{ body: string; id: string } | null>(null);
-  const saved = wallet.look ?? initialLook;
+  const saved = wallet.look ?? me.avatar ?? initialLook;
   const { look, visible, version } = draft ?? {
     look: saved,
     visible: wallet.visible,

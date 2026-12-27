@@ -1,8 +1,14 @@
-import { initialLook } from "../domain/avatar";
 import { walletSql } from "./avatar";
 import { z } from "zod";
 import { check, type Db } from "./db";
-import { allowOwner, memberFields, personFields, publicAvatar } from "./auth";
+import {
+  allowOwner,
+  memberFields,
+  personFields,
+  publicAvatar,
+  profiles,
+  withAvatar,
+} from "./auth";
 import {
   COMMENT_PAGE_SIZE,
   type Dashboard,
@@ -165,7 +171,7 @@ export async function dashboard(
       `
       select mc.id,m.name,${publicAvatar},mc.author_id=c.actor as mine,mc.passage,mc.body,
        to_char(mc.created_at at time zone 'Asia/Seoul','YYYY.MM.DD HH24:MI') as time
-      from mission_comments mc join members m on m.id=mc.author_id
+      from mission_comments mc join ${profiles} on m.id=mc.author_id
       where mc.mission_date=c.mission_day order by mc.created_at desc,mc.id desc
       limit ${COMMENT_PAGE_SIZE} offset $18
     `,
@@ -177,7 +183,7 @@ export async function dashboard(
       `
       select m.id,m.name,m.department_id,m.active,${publicAvatar},coalesce(a.total,0) as total,
         coalesce(a.months,'{}'::json) as months
-      from members m left join (
+      from ${profiles} left join (
         select author_id,sum(n)::int as total,
           json_object_agg(extract(month from period)::int,n)
             filter(where extract(year from period)=c.year) as months
@@ -199,7 +205,7 @@ export async function dashboard(
     } plan,
     ${home || plans || mission || (full && !chapter) ? `coalesce((select json_agg(distinct e.book_id||'-'||e.chapter) from reading_sheets s cross join lateral (select * from reading_chapter_counts where sheet_id=s.id offset 0) e where s.member_id=c.owner_id and s.year=c.year),'[]')` : "'[]'::json"} completed,
     (select json_agg(y order by y.year desc) from (select year,closed from reading_years) y) years,
-    ${proxy ? `(select row_to_json(a) from (select ${personFields} from members m where m.id=c.owner_id) a)` : "null"} person,
+    ${proxy ? `(select row_to_json(a) from (select ${personFields} from ${profiles} where m.id=c.owner_id) a)` : "null"} person,
     ${
       reading || home
         ? `(select row_to_json(a) from (
@@ -226,7 +232,7 @@ export async function dashboard(
     ${list(
       members,
       `
-      select ${memberFields},p.included,p.ranking_department_id group_id from members m
+      select ${memberFields},p.included,p.ranking_department_id group_id from ${profiles}
       left join member_reading_years p on p.member_id=m.id and p.year=c.year order by name,login_name
     `,
     )} members,
@@ -234,7 +240,7 @@ export async function dashboard(
       roster,
       `
       select ${personFields},coalesce(r.total,0) monthly,coalesce(t.count,0) count,
-        coalesce(r.included,false) included,r.department_id group_id from members m
+        coalesce(r.included,false) included,r.department_id group_id from ${profiles}
         left join monthly_readers r on r.member_id=m.id and r.period=c.period
         left join member_reading_totals t on t.member_id=m.id and t.year=c.year
         where m.department_id=coalesce(c.department,c.my_dept)
@@ -267,9 +273,9 @@ export async function dashboard(
     ${list(
       reading || home,
       `
-      select e.id,e.sheet_id,s.name sheet_name,e.book_id,e.chapter,e.end_chapter,e.delta,to_char(e.read_date,'YYYY-MM-DD') date,m.name as by,
+      select e.id,e.sheet_id,s.name sheet_name,e.book_id,e.chapter,e.end_chapter,e.delta,to_char(e.read_date,'YYYY-MM-DD') date,m.name as by,${publicAvatar},
         case when s.member_id=c.actor then e.reflection end as reflection
-      from reading_events e join reading_sheets s on s.id=e.sheet_id join members m on m.id=e.recorded_by
+      from reading_events e join reading_sheets s on s.id=e.sheet_id join ${profiles} on m.id=e.recorded_by
       where s.member_id=c.owner_id and s.year=c.year and e.voided_at is null
         and (c.sheet is null or e.sheet_id=c.sheet)
         and (c.chapter is null or (e.book_id=c.book and c.chapter between e.chapter and e.end_chapter))
@@ -280,7 +286,7 @@ export async function dashboard(
     ${list(
       logs,
       `
-      select l.id::text id,m.name actor,coalesce(t.name,d.name,'청년회') target,l.reason,l.action,l.detail,
+      select l.id::text id,m.name actor,${publicAvatar},coalesce(t.name,d.name,'청년회') target,l.reason,l.action,l.detail,
       case when l.target=c.actor and not c.all_logs and l.detail ? 'mutationId' then
         (select e.reflection from reading_events e
          where e.mutation_id=(l.detail->>'mutationId')::uuid and e.voided_at is null
@@ -290,7 +296,7 @@ export async function dashboard(
          order by e.item_index limit 1)
       end as reflection,
       to_char(l.created_at at time zone 'Asia/Seoul','YYYY.MM.DD HH24:MI') time
-      from audit_logs l join members m on m.id=l.actor
+      from audit_logs l join ${profiles} on m.id=l.actor
       left join members t on t.id=l.target left join departments d on d.id=l.department_id
       where (c.is_admin and c.all_logs) or (l.target=c.owner_id and l.action like '읽기%')
       order by l.id desc limit 100 offset $9
@@ -324,15 +330,13 @@ export async function dashboard(
     "개설된 연도가 아닙니다.",
     400,
   );
-  // Show the free starter on my profile until I save a look or choose a photo.
-  // Other members only receive explicitly saved, visible avatars.
+  // A save can change the viewer's look after authentication in this transaction.
   me = {
     ...me,
-    avatar: r.wallet.visible
-      ? (r.wallet.look ?? (me.photo ? null : initialLook))
-      : null,
+    preferPhoto: !r.wallet.look && !!me.photo,
+    avatar: r.wallet.visible ? (r.wallet.look ?? me.avatar) : null,
   };
-  const owner = proxy ? r.person : me;
+  const owner = proxy ? r.person && withAvatar(r.person) : me;
   check(owner, "요청한 정보를 찾을 수 없습니다.", 404);
   allowOwner(me, owner);
   const sheet = r.sheets.find((s) => s.id === r.selected) ?? null;
@@ -346,9 +350,9 @@ export async function dashboard(
   };
   return {
     wallet: r.wallet,
-    commentStats: r.commentStats,
+    commentStats: r.commentStats.map(withAvatar),
     commentCounts: r.commentCounts,
-    comments: r.comments,
+    comments: r.comments.map(withAvatar),
     ownerStats,
     ownerIncluded: included,
     firstSheetId:
@@ -357,13 +361,13 @@ export async function dashboard(
     owner,
     year: r.year,
     years: r.years,
-    roster: r.roster,
+    roster: r.roster.map(withAvatar),
     month: r.month,
     monthly: r.monthly,
     plan: r.plan,
     ownPlan: !plans || !me.admin || r.assigned_plan === r.plan?.version,
     completed: r.completed,
-    members: r.members,
+    members: r.members.map(withAvatar),
     departments: r.departments,
     teams: ranks(
       r.groups,
@@ -374,8 +378,8 @@ export async function dashboard(
     sheets: r.sheets,
     sheet,
     counts: r.counts,
-    entries: r.entries,
-    logs: r.logs,
+    entries: r.entries.map(withAvatar),
+    logs: r.logs.map(withAvatar),
     updated: new Date().toISOString(),
   };
 }

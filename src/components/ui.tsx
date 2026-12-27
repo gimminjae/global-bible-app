@@ -3,6 +3,7 @@ import { AvatarArt } from "./avatar-art";
 import {
   type ReactNode,
   createContext,
+  memo,
   useContext,
   useRef,
   useEffect,
@@ -256,13 +257,16 @@ export function Dialog({ config }: { config: ModalData }) {
     </dialog>
   );
 }
+// Keep long member lists and comment threads stable while typing or filtering.
+const ProfileArt = memo(AvatarArt);
 export function Avatar({
   who,
   size = 40,
 }: {
   who: {
     name: string;
-    photo: string | null;
+    photo?: string | null;
+    preferPhoto?: boolean;
     color?: string;
     avatar?: Look | null;
   };
@@ -283,8 +287,8 @@ export function Avatar({
         fontSize: size * 0.38,
       }}
     >
-      {who.avatar ? (
-        <AvatarArt look={who.avatar} />
+      {who.avatar && !who.preferPhoto ? (
+        <ProfileArt look={who.avatar} compact={size <= 52} />
       ) : who.photo ? (
         <img alt="" src={"/api/photo?id=" + who.photo} />
       ) : (
@@ -297,7 +301,12 @@ export function Photo({
   who,
   dept = null,
 }: {
-  who: { name: string; photo: string | null; avatar?: Look | null };
+  who: {
+    name: string;
+    photo: string | null;
+    avatar?: Look | null;
+    preferPhoto?: boolean;
+  };
   dept?: string | null;
 }) {
   const { reload, run, busy, notify } = useApp();
@@ -315,7 +324,7 @@ export function Photo({
           <Camera size={18} />
           <span className="grow">
             <b>프로필 사진 {who.photo ? "변경" : "등록"}</b>
-            {who.photo && who.avatar && (
+            {who.photo && !who.preferPhoto && who.avatar && (
               <small>
                 사진을 표시하려면 아바타 꾸미기에서 ‘프로필에 사용’을 꺼 주세요.
               </small>

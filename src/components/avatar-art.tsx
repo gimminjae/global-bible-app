@@ -668,9 +668,11 @@ function Accessory({ item }: { item: Prop }) {
 export function AvatarArt({
   look,
   mini = false,
+  compact = false,
 }: {
   look: Look;
   mini?: boolean;
+  compact?: boolean;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const { outfit, prop } = look;
@@ -682,7 +684,7 @@ export function AvatarArt({
   return (
     <svg
       className="avatarArt"
-      viewBox={mini ? "23 9 194 194" : "0 0 240 240"}
+      viewBox={mini ? "23 9 194 194" : compact ? "8 3 224 224" : "0 0 240 240"}
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
@@ -693,7 +695,7 @@ export function AvatarArt({
         </linearGradient>
       </defs>
       <rect width="240" height="240" fill={`url(#${id})`} />
-      {!mini && <Landscape outfit={outfit} />}
+      {!mini && !compact && <Landscape outfit={outfit} />}
       {[1, 3].includes(look.hair) && (
         <rect
           x="48"

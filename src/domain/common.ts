@@ -29,6 +29,7 @@ export function ranks<T>(
     });
 }
 export type Person = {
+  preferPhoto?: boolean;
   avatar: Look | null;
   id: string;
   name: string;
@@ -80,11 +81,13 @@ export type Entry = {
   delta: number;
   date: string;
   by: string;
+  avatar: Look | null;
   reflection: string | null;
 };
 export type Audit = {
   id: string;
   actor: string;
+  avatar: Look | null;
   action: string;
   target: string;
   reason: string | null;

@@ -365,9 +365,18 @@ export function Mission() {
               void run(post);
             }}
           >
-            <small>
-              {shortDate(date)} 밤 12시 마감 (한국 시간) · 댓글당 1P
-            </small>
+            <div className="flex items-center gap-2.5 mb-3">
+              <Avatar
+                who={{ name: d.me.name, avatar: d.me.avatar }}
+                size={38}
+              />
+              <div className="min-w-0">
+                <b>{d.me.name}</b>
+                <small>
+                  {shortDate(date)} 밤 12시 마감 (한국 시간) · 댓글당 1P
+                </small>
+              </div>
+            </div>
             <textarea
               aria-label="묵상 댓글"
               placeholder="오늘 말씀을 읽고 느낀 점을 남겨 주세요."
@@ -423,10 +432,7 @@ export function Mission() {
         {!count && <Empty>아직 묵상 댓글이 없습니다.</Empty>}
         {d.comments.map((c) => (
           <article className="missionComment" key={c.id}>
-            <Avatar
-              who={{ name: c.name, photo: null, avatar: c.avatar }}
-              size={37}
-            />
+            <Avatar who={c} size={48} />
             <div className="grow min-w-0">
               <div className="between">
                 <div className="flex flex-wrap gap-x-2 items-baseline">

@@ -29,6 +29,7 @@ import {
   type Dashboard,
 } from "@/domain/common";
 import {
+  Avatar,
   Problem,
   useApp,
   Title,
@@ -105,7 +106,8 @@ function Entries({ editor }: { editor: ReadingEditor }) {
         const sheet = d.sheets.find((s) => s.id === entry.sheet_id);
         return (
           <article key={entry.id} className="listrow flex-wrap">
-            <div className="grow">
+            <Avatar who={{ name: entry.by, avatar: entry.avatar }} size={36} />
+            <div className="flex-1 min-w-0">
               <b className={entry.delta < 0 ? "red" : undefined}>
                 {entryLabel(entry)}
               </b>
@@ -501,10 +503,17 @@ export function Reading() {
         </p>
       )}
       {d.owner.id !== d.me.id && (
-        <p className="highlight mb-4">
-          {d.owner.name}님의 읽기표 · {d.month}월 {d.monthly}장 ·{" "}
-          {d.me.admin ? "변경 사유가 함께 기록됩니다." : "읽기 전용입니다."}
-        </p>
+        <div className="highlight mb-4 flex items-center gap-3">
+          <Avatar who={d.owner} size={46} />
+          <div>
+            <b>
+              {d.owner.name}님의 읽기표 · {d.month}월 {d.monthly}장
+            </b>
+            <small>
+              {d.me.admin ? "변경 사유가 함께 기록됩니다." : "읽기 전용입니다."}
+            </small>
+          </div>
+        </div>
       )}
       {d.owner.id !== d.me.id && d.me.admin && !sheet && (
         <details className="mb-5">

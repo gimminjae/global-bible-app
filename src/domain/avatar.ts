@@ -128,6 +128,26 @@ export const initialLook: Look = {
   glasses: false,
   background: 0,
 };
+// A stable, free look for a member who hasn't visited the wardrobe yet.
+// Never base appearance on names, departments, or the order of a list.
+export function starterLook(seed: number): Look {
+  let value = seed >>> 0;
+  const pick = (count: number) => {
+    const index = value % count;
+    value = Math.floor(value / count);
+    return index;
+  };
+  return {
+    ...initialLook,
+    hair: pick(hairs.length),
+    hairColor: pick(hairColors.length),
+    background: 1 + pick(backgrounds.length - 1),
+    expression: pick(expressions.length),
+    outfit: pick(2) ? "mint" : "sailor",
+    glasses: pick(4) === 0,
+    prop: pick(3) === 0 ? "sprig" : "none",
+  };
+}
 export type Wallet = {
   chapters: number;
   comments: number;

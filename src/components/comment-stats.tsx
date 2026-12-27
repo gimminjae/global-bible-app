@@ -230,11 +230,10 @@ export function CommentStats() {
                   <Avatar
                     who={{
                       name: m.name,
-                      photo: null,
                       color: team?.color,
                       avatar: m.avatar,
                     }}
-                    size={36}
+                    size={42}
                   />
                   <div className="grow min-w-0">
                     <b>{m.name}</b>

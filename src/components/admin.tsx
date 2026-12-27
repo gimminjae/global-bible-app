@@ -115,12 +115,17 @@ export function Logs() {
         )
         .map((l) => (
           <div key={l.id} className="log">
-            <b>
-              {l.action} · {l.target}
-            </b>
-            <small>
-              {l.time} · {l.actor}
-            </small>
+            <div className="flex items-center gap-2.5">
+              <Avatar who={{ name: l.actor, avatar: l.avatar }} size={36} />
+              <div className="min-w-0">
+                <b>
+                  {l.action} · {l.target}
+                </b>
+                <small>
+                  {l.time} · {l.actor}
+                </small>
+              </div>
+            </div>
             <p>{describe(l.detail)}</p>
             {l.reason && <p>사유　{l.reason}</p>}
             {l.reflection && (

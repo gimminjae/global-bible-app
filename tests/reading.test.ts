@@ -1,4 +1,9 @@
-import { balance, initialLook } from "../src/domain/avatar";
+import {
+  balance,
+  initialLook,
+  purchases,
+  starterLook,
+} from "../src/domain/avatar";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -9,12 +14,61 @@ import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import { provision } from "../scripts/provision";
 import { transaction, HttpError } from "../src/server/db";
-import { login, authenticate, changePassword } from "../src/server/auth";
+import {
+  login,
+  authenticate,
+  changePassword,
+  withAvatar,
+} from "../src/server/auth";
 import { mutate, input } from "../src/server/commands";
 import { dashboard, type Screen } from "../src/server/dashboard";
 import { execute } from "../src/server/actions";
 import { books, today, currentYear } from "../src/domain/common";
 
+test("회원별 기본 모습은 고정되고 무료 아이템만 사용한다", () => {
+  const samples = [0, -1, -2147483648, 123, 8091, 2147483647];
+  for (const seed of samples) {
+    const look = starterLook(seed);
+    assert.deepEqual(look, starterLook(seed));
+    assert.deepEqual(purchases(look, []), []);
+    assert.ok(
+      input.safeParse({
+        command: {
+          type: "saveAvatar",
+          look,
+          expectedCost: 0,
+          visible: true,
+          version: null,
+        },
+        requestId: randomUUID(),
+      }).success,
+    );
+  }
+  assert.notDeepEqual(starterLook(0), starterLook(1));
+});
+
+test("기존 사진은 사진을 볼 수 있는 곳에서만 우선하며 숨긴 아바타는 기본 모습으로 대체하지 않는다", () => {
+  const picture = withAvatar({
+    photo: "uploaded",
+    avatar: null,
+    avatar_seed: 0,
+  });
+  assert.deepEqual(picture, {
+    photo: "uploaded",
+    avatar: starterLook(0),
+    preferPhoto: true,
+  });
+  assert.deepEqual(withAvatar({ avatar: null, avatar_seed: 0 }), {
+    avatar: starterLook(0),
+  });
+  assert.deepEqual(withAvatar({ avatar: null, avatar_seed: null }), {
+    avatar: null,
+  });
+  assert.deepEqual(
+    withAvatar({ avatar: initialLook, photo: "uploaded", avatar_seed: null }),
+    { avatar: initialLook, photo: "uploaded" },
+  );
+});
 test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검증한다", async (t) => {
   const pw = randomBytes(24).toString("hex"),
     port = 54382;
@@ -99,7 +153,22 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
   await t.test(
     "포인트가 없으면 유료 아이템을 저장할 수 없고, 다른 계정이나 임의 아이템을 지정할 수 없다",
     async () => {
-      assert.deepEqual(before.me.avatar, initialLook);
+      assert.ok(before.me.avatar);
+      assert.deepEqual((await get(plain)).me.avatar, before.me.avatar);
+      assert.deepEqual(purchases(before.me.avatar, []), []);
+      assert.deepEqual(
+        (await get(admin)).members.find((m) => m.id === member)?.avatar,
+        before.me.avatar,
+      );
+      assert.deepEqual(
+        (await get(editor)).roster.find((m) => m.id === member)?.avatar,
+        before.me.avatar,
+      );
+      assert.deepEqual(
+        (await get(editor, "member=" + member)).owner.avatar,
+        before.me.avatar,
+      );
+      assert.ok(!JSON.stringify(before).includes("avatar_seed"));
       assert.equal(before.wallet.look, null);
       assert.equal(balance(before.wallet), 0);
       await assert.rejects(change(plain, buy), denies(409));
@@ -138,7 +207,11 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       assert.equal((await get(plain)).sheets.length, 2);
       await assert.rejects(change(editor, read, "대리 등록"), denies(403));
       await change(admin, read, "대리 등록");
-      assert.equal((await get(plain)).logs[0].reason, "대리 등록");
+      const byAdmin = await get(plain);
+      const actor = (await get(admin)).me;
+      assert.equal(byAdmin.logs[0].reason, "대리 등록");
+      assert.deepEqual(byAdmin.logs[0].avatar, actor.avatar);
+      assert.deepEqual(byAdmin.entries[0].avatar, actor.avatar);
     },
   );
   await t.test("중복 요청과 범위 검증, 교차 읽기표 합산, 보관", async () => {
@@ -824,7 +897,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
                 ),
               true,
             );
-          await change(plain, { ...buy, expectedCost: 0, look: initialLook });
+
           const initial = await mission(plain);
           const command = {
             type: "addComment",
@@ -873,16 +946,61 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           assert.equal(peer.comments[0].name, mine.me.name);
           assert.equal(peer.comments[0].body, command.body.trim());
           assert.equal(peer.comments[0].mine, false);
-          assert.deepEqual(peer.comments[0].avatar, initialLook);
+          assert.deepEqual(peer.comments[0].avatar, before.me.avatar);
+          assert.deepEqual(mine.comments[0].avatar, before.me.avatar);
+          assert.ok(!JSON.stringify(peer.comments).includes("avatar_seed"));
+          const secondAuthor = await change(other, {
+            ...command,
+            version: peer.plan!.version,
+            body: "다른 회원의 묵상",
+          });
+          const thread = (await mission(editor)).comments;
+          assert.equal(thread.length, 2);
+          assert.deepEqual(
+            thread.find((c) => c.id === secondAuthor.id)?.avatar,
+            peer.me.avatar,
+          );
+          assert.deepEqual(
+            thread.find((c) => c.id === id)?.avatar,
+            before.me.avatar,
+          );
+          await change(other, { type: "removeComment", id: secondAuthor.id });
+          await change(plain, { ...buy, expectedCost: 0, look: initialLook });
+          const publicVersion = (await get(plain)).wallet.version;
+          assert.deepEqual(
+            (await mission(other)).comments[0].avatar,
+            initialLook,
+          );
+          assert.deepEqual(
+            (await get(editor)).roster.find((m) => m.id === member)?.avatar,
+            initialLook,
+          );
           assert.ok(!("wallet" in peer.comments[0]));
           await change(plain, {
             ...buy,
             expectedCost: 0,
             look: initialLook,
             visible: false,
-            version: mine.wallet.version,
+            version: publicVersion,
           });
           assert.equal((await mission(other)).comments[0].avatar, null);
+          assert.equal(
+            (await get(editor)).roster.find((m) => m.id === member)?.avatar,
+            null,
+          );
+          assert.equal(
+            (await get(admin)).members.find((m) => m.id === member)?.avatar,
+            null,
+          );
+          assert.equal(
+            (await get(editor, "member=" + member)).owner.avatar,
+            null,
+          );
+          assert.ok(
+            (await get(plain)).entries
+              .filter((e) => e.by === before.me.name)
+              .every((e) => e.avatar === null),
+          );
           assert.equal(peer.comments[0].passage, "창세기 1–2장");
           assert.ok(!JSON.stringify(peer.comments).includes(member));
           assert.ok(!JSON.stringify(peer).includes("묵상 첫 줄"));

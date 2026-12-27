@@ -480,7 +480,8 @@ try {
     await tile("올리브 가지").click();
     await button("얼굴").click();
     await button("윙크").click();
-    await button("동그란 안경").click();
+    if ((await button("동그란 안경").getAttribute("aria-pressed")) !== "true")
+      await button("동그란 안경").click();
     for (const width of [320, 390, 768, 1280, 375]) {
       await p.setViewportSize({ width, height: 812 });
       await fits();
@@ -528,6 +529,7 @@ try {
       .getByRole("searchbox", { name: "변경 이력 검색" })
       .fill("읽기 추가");
     await p.locator(".log").first().waitFor();
+    assert.ok(await p.locator(".log .avatarArt").first().isVisible());
     assert.equal(await p.locator(".log .reflection").count(), 0);
     await p.locator("input[type=file]").setInputFiles({
       name: "test.png",
@@ -600,8 +602,10 @@ try {
       .getByRole("button", { name: /동행부/ })
       .first()
       .click();
+    await button("강도윤").locator(".avatarArt").waitFor();
     await button("강도윤").click();
     await heading("강도윤님의 읽기표");
+    await p.locator(".highlight .avatarArt").waitFor();
     assert.equal(await p.locator(".reflection").count(), 0);
     await p.getByText("읽기표 열기", { exact: true }).first().click();
     await heading("장별 읽기표");
@@ -701,6 +705,7 @@ try {
     await p.setViewportSize({ width: 1280, height: 800 });
     await button("관리").click();
     await heading("청년회 관리");
+    assert.equal(await p.locator(".managed .avatarArt").count(), 16);
     await fits();
     await button("회원 등록").click();
     await p.locator("dialog [name=name]").fill("새회원");
@@ -768,6 +773,21 @@ try {
     await p.reload();
     await p.locator(".missionComment p").waitFor();
     assert.equal(await p.locator(".missionComment p").textContent(), body);
+    const avatarMarkup = async (art: import("playwright").Locator) =>
+      art.evaluate((svg) =>
+        svg.innerHTML.replace(/id="[^"]+"|url\(#[^)]+\)/g, ""),
+      );
+    const firstAuthor = await avatarMarkup(
+      p.locator(".missionComment .avatarArt"),
+    );
+    assert.equal(
+      firstAuthor,
+      await avatarMarkup(p.locator(".commentForm .avatarArt")),
+    );
+    assert.equal(
+      firstAuthor,
+      await avatarMarkup(headerProfile.locator(".avatarArt")),
+    );
     const peer = await browser.newContext();
     try {
       const url = p.url();
@@ -794,6 +814,22 @@ try {
         body,
       );
       assert.equal(await friend.locator(".missionComment button").count(), 0);
+      assert.equal(
+        await avatarMarkup(friend.locator(".missionComment .avatarArt")),
+        firstAuthor,
+      );
+      const secondLook = await avatarMarkup(
+        friend.locator(".commentForm .avatarArt"),
+      );
+      assert.notEqual(firstAuthor, secondLook);
+      assert.equal(
+        secondLook,
+        await avatarMarkup(
+          friend
+            .getByRole("button", { name: "내 프로필" })
+            .locator(".avatarArt"),
+        ),
+      );
       await friend.getByRole("button", { name: "다음 미션" }).click();
       await friend.getByRole("heading", { name: "출애굽기 3–5장" }).waitFor();
       await friend
@@ -801,6 +837,10 @@ try {
         .fill("다른 달의 묵상");
       await friend.getByRole("button", { name: "댓글 등록" }).click();
       await friend.locator(".missionComment p").waitFor();
+      assert.equal(
+        await avatarMarkup(friend.locator(".missionComment .avatarArt")),
+        secondLook,
+      );
     } finally {
       await peer.close();
     }
@@ -830,6 +870,11 @@ try {
       const names = report.locator(".commentPeople li");
       const size = await names.count();
       assert.equal(size, 17);
+      assert.equal(await names.locator(".avatarArt").count(), size);
+      assert.equal(
+        firstAuthor,
+        await avatarMarkup(names.first().locator(".avatarArt")),
+      );
       assert.deepEqual(await totals(), ["1개", "1명", "16명"]);
       assert.ok((await names.first().innerText()).includes("김민재"));
       const changes: string[] = [];
