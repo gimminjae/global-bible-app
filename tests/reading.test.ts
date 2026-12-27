@@ -1,3 +1,4 @@
+import { balance, initialLook } from "../src/domain/avatar";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -88,6 +89,35 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     chapters: [1, 2],
     date: today(),
   };
+  const buy = {
+    type: "saveAvatar",
+    version: null,
+    visible: true,
+    expectedCost: 17,
+    look: { ...initialLook, outfit: "david", prop: "lamb" },
+  };
+  await t.test(
+    "포인트가 없으면 유료 아이템을 저장할 수 없고, 다른 계정이나 임의 아이템을 지정할 수 없다",
+    async () => {
+      assert.equal(balance(before.wallet), 0);
+      await assert.rejects(change(plain, buy), denies(409));
+      for (const invalid of [
+        { member },
+        { look: { ...initialLook, prop: "fake" } },
+        { look: { ...initialLook, outfit: "fake" } },
+        { look: { ...initialLook, skin: 5 } },
+      ]) {
+        assert.equal(
+          input.safeParse({
+            command: { ...buy, ...invalid },
+            requestId: randomUUID(),
+          }).success,
+          false,
+        );
+      }
+      assert.deepEqual((await get(plain)).wallet, before.wallet);
+    },
+  );
   await t.test(
     "미기록 인원, 개인 범위, 타 부서 임원, 대리 수정 사유",
     async () => {
@@ -275,6 +305,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         });
       const saved = await get(plain, "sheet=" + first);
       assert.equal(saved.ownerStats.total, initial.ownerStats.total + 10);
+      assert.equal(saved.wallet.chapters, initial.wallet.chapters + 10);
       assert.equal(saved.ownerStats.count, initial.ownerStats.count + 4);
       assert.equal(dept(saved).total, dept(initial).total + 10);
       assert.equal(saved.monthly, initial.monthly + 10);
@@ -299,6 +330,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       const updated = await get(plain, "sheet=" + first);
       assert.equal(updated.counts["2-2"], 2);
       assert.equal(updated.monthly, initial.monthly + 9);
+      assert.equal(updated.wallet.chapters, initial.wallet.chapters + 9);
       const clear = minus(first, 2, 1, 3, 3);
       for (const [chapter, amount] of [
         [2, 2],
@@ -736,7 +768,29 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       await t.test(
         "체크와 무관한 날짜별 공개 댓글, 부서별 본문과 작성자 권한",
         async () => {
-          const day = "2027-01-02";
+          // Keep the live posting scenario open when the 2027 plan has expired.
+          const discussionYear = Math.max(2028, year + 1);
+          const day = discussionYear + "-01-02";
+          await change(admin, {
+            type: "year",
+            year: discussionYear,
+            closed: false,
+          });
+          const future = {
+            ...edit,
+            year: discussionYear,
+            version: null,
+            department: null,
+            days: { [day]: [{ book: 1, start: 1, end: 3 }] },
+          };
+          await change(admin, future);
+          const base = await get(plain, "year=" + discussionYear);
+          await change(editor, {
+            ...future,
+            department: dept,
+            version: base.plan!.version,
+            days: { [day]: edit.days["2027-01-02"] },
+          });
           const mission = (token: string, date = day, page = 0) =>
             transaction(
               async (db) =>
@@ -748,10 +802,11 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
                 ),
               true,
             );
+          await change(plain, { ...buy, expectedCost: 0, look: initialLook });
           const initial = await mission(plain);
           const command = {
             type: "addComment",
-            version: custom.version,
+            version: initial.plan!.version,
             day,
             body: "  말씀을 읽고\n감사합니다.  ",
           };
@@ -774,7 +829,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
             );
           }
           await assert.rejects(
-            change(plain, { ...command, day: "2027-01-03" }),
+            change(plain, { ...command, day: discussionYear + "-01-03" }),
             denies(400),
           );
           await assert.rejects(change(other, command), denies(409));
@@ -782,6 +837,11 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           assert.equal((await post()).id, id);
           const mine = await mission(plain);
           assert.equal(mine.comments[0].mine, true);
+          assert.equal(mine.wallet.comments, initial.wallet.comments + 1);
+          assert.equal(
+            (await get(plain)).wallet.comments,
+            mine.wallet.comments,
+          );
           assert.equal(mine.commentCounts[day], 1);
           assert.deepEqual(mine.completed, initial.completed);
           assert.deepEqual(mine.counts, initial.counts);
@@ -791,11 +851,24 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           assert.equal(peer.comments[0].name, mine.me.name);
           assert.equal(peer.comments[0].body, command.body.trim());
           assert.equal(peer.comments[0].mine, false);
+          assert.deepEqual(peer.comments[0].avatar, initialLook);
+          assert.ok(!("wallet" in peer.comments[0]));
+          await change(plain, {
+            ...buy,
+            expectedCost: 0,
+            look: initialLook,
+            visible: false,
+            version: mine.wallet.version,
+          });
+          assert.equal((await mission(other)).comments[0].avatar, null);
           assert.equal(peer.comments[0].passage, "창세기 1–2장");
           assert.ok(!JSON.stringify(peer.comments).includes(member));
           assert.ok(!JSON.stringify(peer).includes("묵상 첫 줄"));
-          assert.equal((await mission(other, "2027-01-03")).comments.length, 0);
-          const stats = (session: string, year = 2027) =>
+          assert.equal(
+            (await mission(other, discussionYear + "-01-03")).comments.length,
+            0,
+          );
+          const stats = (session: string, year = discussionYear) =>
             execute(
               {
                 action: "state",
@@ -838,6 +911,10 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           for (const token of [editor, admin, other])
             await assert.rejects(change(token, remove), denies(403));
           await change(plain, remove);
+          assert.equal(
+            (await get(plain)).wallet.comments,
+            initial.wallet.comments,
+          );
           assert.equal((await mission(other)).comments.length, 0);
           assert.ok(
             (await stats(admin)).commentStats.every((m) => m.total === 0),
@@ -878,14 +955,24 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           [feb]: [{ book: 1, start: 3, end: 4 }],
         },
       });
+      const past = await get(plain, "year=" + y);
+      const late = {
+        type: "addComment",
+        version: past.plan!.version,
+        day: jan,
+        body: "마감 후",
+      };
+      for (const user of [plain, admin, other])
+        await assert.rejects(change(user, late), denies(409));
+      assert.deepEqual((await get(plain)).wallet, past.wallet);
+      // Seed comments that predate the cutoff. Existing activity is still counted and deletable.
       const add = async (session: string, day: string) => {
-        const { plan } = await get(session, "year=" + day.slice(0, 4));
-        const { id } = await change(session, {
-          type: "addComment",
-          version: plan!.version,
-          day,
-          body: "집계 테스트",
-        });
+        const { id } = await transaction(async (db) =>
+          db.one<{ id: string }>(
+            "insert into mission_comments(mission_date,author_id,passage,body) values($1,$2,'창세기','집계 테스트') returning id",
+            [day, (await authenticate(db, session)).id],
+          ),
+        );
         return () => change(session, { type: "removeComment", id });
       };
       const remove = [
@@ -927,7 +1014,12 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           .reduce((n, m) => n + m.total, 0),
         4,
       );
+      assert.equal(
+        balance((await get(plain)).wallet),
+        balance(past.wallet) + 4,
+      );
       for (const cleanup of remove) await cleanup();
+      assert.deepEqual((await get(plain)).wallet, past.wallet);
       assert.ok((await report(editor, y)).every((m) => !m.total));
     },
   );
@@ -1094,6 +1186,67 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       1,
     );
   });
+  await t.test(
+    "당일 댓글과 읽기로 구매 후 댓글 삭제와 읽기 차감을 각각 회수한다",
+    async () => {
+      const user = await sign("박지민");
+      const data = await get(user);
+      assert.equal(balance(data.wallet), 0);
+      const day = today();
+      const sheet = data.sheets[0].id;
+      await change(admin, {
+        type: "plan",
+        year,
+        department: data.me.department_id,
+        version: data.plan?.version ?? null,
+        title: "오늘의 계획",
+        days: { [day]: [{ book: 1, start: 1, end: 2 }] },
+      });
+      const version = (await get(user)).plan!.version;
+      const { id } = await change(user, {
+        type: "addComment",
+        day,
+        version,
+        body: "감사합니다",
+      });
+      await change(user, { ...read, sheet, chapters: [1] });
+      assert.equal(balance((await get(user)).wallet), 2);
+      const wear = {
+        ...buy,
+        expectedCost: 2,
+        look: { ...initialLook, prop: "wheat" },
+      };
+      await change(user, wear);
+      assert.equal(balance((await get(user)).wallet), 0);
+      const deletion = randomUUID();
+      for (let i = 0; i < 2; i++)
+        await change(user, { type: "removeComment", id }, undefined, deletion);
+      assert.equal(balance((await get(user)).wallet), -1);
+      const deduction = randomUUID();
+      for (let i = 0; i < 2; i++)
+        await change(
+          user,
+          { ...minus(sheet, 1, 1), member: data.me.id },
+          undefined,
+          deduction,
+        );
+      const over = (await get(user)).wallet;
+      assert.equal(balance(over), -2);
+      assert.deepEqual(over.owned, ["wheat"]);
+      await assert.rejects(
+        change(user, { ...buy, version: over.version }),
+        denies(409),
+      );
+      await change(user, {
+        ...wear,
+        version: over.version,
+        expectedCost: 0,
+        look: { ...wear.look, glasses: true },
+      });
+      await change(user, { ...read, sheet });
+      assert.equal(balance((await get(user)).wallet), 0);
+    },
+  );
   await t.test("모든 장을 여러 표로 나누어 기록하면 통합 1독", async () => {
     await transaction(async (db) =>
       db.all(
@@ -1132,6 +1285,62 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
     assert.equal(physical.rows, 66);
     assert.equal(saved.logs.filter((l) => l.reflection).length, 0);
   });
+  await t.test(
+    "전체 기간 적립과 구매 가격, 재시도와 중복 구매, 프로필 공개 범위",
+    async () => {
+      const initial = await get(other);
+      assert.ok(initial.wallet.chapters >= 1189);
+      assert.equal(initial.wallet.spent, 0);
+      await assert.rejects(
+        change(other, { ...buy, expectedCost: 0 }),
+        denies(409),
+      );
+      const req = randomUUID();
+      for (let i = 0; i < 2; i++)
+        assert.deepEqual(await change(other, buy, undefined, req), {
+          spent: 17,
+        });
+      const saved = await get(other);
+      assert.equal(balance(saved.wallet), balance(initial.wallet) - 17);
+      assert.deepEqual(saved.wallet.owned, ["david", "lamb"]);
+      assert.deepEqual(saved.me.avatar, buy.look);
+      assert.equal((await get(other, "year=2027")).wallet.spent, 17);
+      const proxy = await get(admin, "member=" + initial.me.id);
+      assert.deepEqual(proxy.owner.avatar, buy.look);
+      assert.deepEqual(proxy.wallet, (await get(admin)).wallet);
+      await assert.rejects(change(other, buy), denies(409));
+      const swap = {
+        ...buy,
+        version: saved.wallet.version,
+        expectedCost: 12,
+        look: { ...buy.look, outfit: "esther" },
+      };
+      const both = await Promise.allSettled([
+        change(other, swap),
+        change(other, swap),
+      ]);
+      assert.equal(both.filter((r) => r.status === "fulfilled").length, 1);
+      const later = await get(other);
+      assert.equal(later.wallet.spent, 29);
+      assert.deepEqual(
+        await change(other, {
+          ...buy,
+          expectedCost: 0,
+          visible: false,
+          version: later.wallet.version,
+        }),
+        { spent: 0 },
+      );
+      const hidden = await get(other);
+      assert.equal(hidden.wallet.spent, 29);
+      assert.deepEqual(hidden.wallet.look, buy.look);
+      assert.equal(hidden.me.avatar, null);
+      assert.equal(
+        (await get(admin, "member=" + initial.me.id)).owner.avatar,
+        null,
+      );
+    },
+  );
   await t.test(
     "기존 기록으로 집계표를 다시 채워도 개인 진도와 부서 순위, 묵상 이력이 같다",
     async () => {

@@ -1,3 +1,5 @@
+import type { Look } from "@/domain/avatar";
+import { AvatarArt } from "./avatar-art";
 import {
   type ReactNode,
   createContext,
@@ -257,7 +259,12 @@ export function Avatar({
   who,
   size = 40,
 }: {
-  who: { name: string; photo: string | null; color?: string };
+  who: {
+    name: string;
+    photo: string | null;
+    color?: string;
+    avatar?: Look | null;
+  };
   size?: number;
 }) {
   const color =
@@ -275,7 +282,9 @@ export function Avatar({
         fontSize: size * 0.38,
       }}
     >
-      {who.photo ? (
+      {who.avatar ? (
+        <AvatarArt look={who.avatar} />
+      ) : who.photo ? (
         <img alt="" src={"/api/photo?id=" + who.photo} />
       ) : (
         who.name[0]
@@ -293,7 +302,7 @@ export function Photo({
   const { reload, run, busy, notify } = useApp();
   return (
     <label className="photo">
-      <Avatar who={who} size={76} />
+      <Avatar who={{ ...who, avatar: null }} size={76} />
       <span>
         <Camera size={16} />
       </span>

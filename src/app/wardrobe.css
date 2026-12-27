@@ -1,0 +1,523 @@
+.avatarArt,
+.propArt {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.avLink,
+.avCredit,
+.avBalance,
+.avTabs button,
+.avToggle,
+.avTools,
+.avPrice,
+.avFree,
+.avPalette,
+.avPalette > div {
+  display: flex;
+  align-items: center;
+}
+.avLink {
+  width: 100%;
+  gap: 16px;
+  padding: 12px 20px 12px 14px;
+  text-align: left;
+  margin: 16px 0;
+  background: linear-gradient(105deg, #fff 55%, #fff9eb);
+  color: var(--forest);
+}
+.avLink:hover {
+  border-color: #96cbb4;
+}
+.avLinkArt {
+  width: 62px;
+  overflow: hidden;
+  border-radius: 17px;
+  flex-shrink: 0;
+}
+.avLink strong {
+  font-size: 1.08rem;
+}
+.avLink small {
+  font-size: 0.84rem;
+}
+.avLink > svg {
+  color: #84958e;
+}
+.avCredit,
+.avPrice,
+.avFree {
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-weight: 720;
+  letter-spacing: -0.015em;
+}
+.avCredit,
+.avPrice {
+  color: #955808;
+}
+.avCredit svg,
+.avPrice svg {
+  color: #bc7206;
+  fill: #ffe187;
+  stroke-width: 2.1;
+}
+.avCredit {
+  padding: 6px 13px;
+  background: #fff2cf;
+  border-radius: 50px;
+}
+.avTitle {
+  margin-bottom: 22px;
+}
+.avBalance {
+  gap: 7px;
+  color: #906822;
+  border-radius: 50px;
+  padding: 4px 12px 4px 0;
+  background: #fff2cf;
+}
+.avBalance .avCredit {
+  padding-right: 0;
+}
+.avOrder {
+  display: grid;
+  gap: 12px;
+}
+.avOrder .between:last-of-type {
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
+.avLayout {
+  display: grid;
+  grid-template-columns: minmax(300px, 35fr) minmax(0, 65fr);
+  align-items: start;
+  gap: 22px;
+}
+.avLayout .card {
+  border-radius: 24px;
+}
+.avStudio {
+  position: sticky;
+  top: 16px;
+  padding: 20px;
+  text-align: center;
+  box-shadow: 0 8px 28px #164a3e08;
+}
+.avPortrait {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  aspect-ratio: 1;
+  max-width: 346px;
+  margin: auto;
+  width: 100%;
+}
+.avName {
+  margin: 16px 0;
+}
+.avName b {
+  font-size: 1.22rem;
+  font-weight: 740;
+}
+.avName small {
+  margin: 2px 0 0;
+}
+.avTools {
+  gap: 8px;
+}
+.avTools .soft {
+  flex: 1;
+  padding: 7px 4px;
+}
+.avToggle {
+  font-size: 0.92rem;
+  font-weight: 550;
+  gap: 9px;
+  min-height: 48px;
+}
+.avFit .avToggle {
+  width: 100%;
+  justify-content: space-between;
+  margin: 7px 0;
+}
+.avToggle i {
+  display: block;
+  border-radius: 18px;
+  width: 36px;
+  padding: 3px;
+  background: #adbbb4;
+}
+.avToggle i:after {
+  display: block;
+  content: "";
+  border-radius: 100%;
+  width: 16px;
+  height: 16px;
+  background: white;
+  box-shadow: 0 1px 3px #194a3424;
+}
+.avToggle[aria-pressed="true"] i {
+  background: var(--green);
+}
+.avToggle[aria-pressed="true"] i:after {
+  margin-left: auto;
+}
+.avSave {
+  width: 100%;
+  min-height: 49px;
+  font-size: 1rem;
+  border-radius: 14px;
+}
+.avShop {
+  padding: 20px 24px 24px;
+}
+.avTabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 4px;
+  background: #f0f5f2;
+  border-radius: 15px;
+  margin-bottom: 20px;
+}
+.avTabs button {
+  height: 43px;
+  gap: 7px;
+  justify-content: center;
+  font-weight: 600;
+  color: #5e716d;
+  border-radius: 12px;
+}
+.avTabs button[aria-pressed="true"] {
+  background: white;
+  color: var(--green);
+  box-shadow: 0 1px 5px #274a4020;
+  font-weight: 740;
+}
+.avShop h2 {
+  font-size: 1rem;
+  margin: 18px 0 12px;
+}
+.avGrid,
+.avFaces {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.avTile,
+.avFaces button {
+  position: relative;
+  border-radius: 17px;
+  background: #f9fbfa;
+  border: 1px solid #e5ece8;
+  overflow: hidden;
+  font-weight: 550;
+}
+.avTile {
+  padding: 9px 3px 10px;
+}
+.avTile b {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.95rem;
+}
+.avThumb {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: min(68%, 108px);
+  aspect-ratio: 1;
+  margin: auto;
+  overflow: hidden;
+  background: #e7f4f2;
+  color: #7ba294;
+}
+.avTile:nth-child(3n + 2) .avThumb {
+  background: #fff2d5;
+}
+.avTile:nth-child(3n) .avThumb {
+  background: #f3eafa;
+}
+.avFree,
+.avPrice {
+  font-size: 0.82rem;
+  margin-top: 2px;
+  gap: 4px;
+}
+.avFree {
+  font-weight: 550;
+  color: var(--green);
+}
+.avTile[aria-pressed="true"],
+.avFaces button[aria-pressed="true"] {
+  background: #e9f9f2;
+  border-color: #178172;
+  box-shadow: inset 0 0 0 1px #178172;
+  color: var(--forest);
+}
+.avTick {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 23px;
+  height: 23px;
+  border-radius: 100%;
+  background: var(--green);
+  color: white;
+  box-shadow: 0 0 0 2px white;
+}
+.avTick svg {
+  stroke-width: 3;
+}
+.avFaces {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 9px;
+}
+.avFaces button {
+  font-size: 0.8rem;
+  padding: 5px 0;
+}
+.avFaces .avatarArt {
+  width: 80%;
+  border-radius: 50%;
+  margin: 2px auto 5px;
+}
+.avPalette {
+  gap: 16px;
+  margin-top: 14px;
+  font-size: 0.9rem;
+}
+.avPalette b {
+  min-width: 56px;
+}
+.avPalette > div {
+  gap: 4px;
+}
+.avPalette button {
+  padding: 5px;
+}
+.avPalette span {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #0001;
+}
+.avPalette [aria-pressed="true"] span {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.avFeatures .avToggle {
+  margin-top: 12px;
+}
+@media (hover: hover) {
+  .avTile:hover,
+  .avFaces button:hover {
+    border-color: #4fa391;
+    background: #ecf7f3;
+  }
+  .avTabs button:hover {
+    color: var(--green);
+  }
+}
+@media (max-width: 1000px) {
+  .avLayout {
+    gap: 14px;
+  }
+  .avShop {
+    padding: 15px;
+  }
+  .avGrid {
+    gap: 9px;
+  }
+  .avPalette {
+    gap: 8px;
+  }
+}
+@media (max-width: 900px) {
+  .avLayout {
+    grid-template-columns: 1fr;
+  }
+  .avStudio {
+    display: grid;
+    grid-template-columns: min(44%, 180px) 1fr;
+    gap: 12px 18px;
+    padding: 14px;
+    align-items: center;
+    z-index: 3;
+    top: 5px;
+  }
+  .avPortrait {
+    grid-row: span 2;
+  }
+  .avName {
+    margin: 0 0 9px;
+  }
+  .avFit .avToggle {
+    margin: 4px 0 0;
+    min-height: 35px;
+  }
+  .avSave {
+    min-height: 44px;
+  }
+  .avShop button {
+    scroll-margin-top: 265px;
+  }
+  .avTitle {
+    margin-bottom: 14px;
+  }
+}
+@media (max-width: 580px) {
+  .avLayout .card {
+    border-radius: 19px;
+  }
+  .avLink {
+    gap: 9px;
+    padding: 10px;
+  }
+  .avLinkArt {
+    width: 48px;
+    border-radius: 14px;
+  }
+  .avLink small {
+    font-size: 0.73rem;
+  }
+  .avLink strong {
+    font-size: 0.98rem;
+  }
+  .avLink .avCredit {
+    font-size: 0.85rem;
+    padding: 5px 9px;
+    gap: 3px;
+  }
+  .avLink > svg {
+    display: none;
+  }
+  .avStudio {
+    padding: 12px;
+    gap: 10px 12px;
+    box-shadow: 0 5px 15px #174c3510;
+  }
+  .avPortrait {
+    grid-row: auto;
+    border-radius: 14px;
+  }
+  .avName {
+    margin: 0 0 9px;
+    text-align: left;
+  }
+  .avName b {
+    font-size: 1.05rem;
+  }
+  .avName small {
+    font-size: 0.81rem;
+  }
+  .avToggle {
+    font-size: 0.83rem;
+  }
+  .avTools {
+    gap: 5px;
+  }
+  .avTools .soft {
+    gap: 4px;
+    min-height: 37px;
+    font-size: 0.78rem;
+    flex: auto;
+    padding: 5px;
+  }
+  .avSave {
+    grid-column: 1/-1;
+    font-size: 0.95rem;
+    border-radius: 12px;
+  }
+  .avShop {
+    padding: 10px;
+  }
+  .avTabs {
+    margin-bottom: 12px;
+    padding: 3px;
+  }
+  .avTabs button {
+    font-size: 0.84rem;
+    gap: 4px;
+    height: 39px;
+  }
+  .avTabs svg {
+    width: 16px;
+  }
+  .avGrid {
+    gap: 6px;
+  }
+  .avTile {
+    padding: 7px 2px;
+    border-radius: 14px;
+  }
+  .avThumb {
+    width: 82%;
+  }
+  .avTick {
+    width: 19px;
+    height: 19px;
+    right: 4px;
+    top: 5px;
+  }
+  .avTile b {
+    font-size: 0.8rem;
+    margin-top: 4px;
+  }
+  .avFree,
+  .avPrice {
+    font-size: 0.76rem;
+    margin-top: 1px;
+  }
+  .avPalette {
+    font-size: 0.8rem;
+    gap: 4px;
+  }
+  .avPalette b {
+    min-width: 42px;
+  }
+  .avPalette > div {
+    gap: 0;
+  }
+  .avPalette span {
+    width: min(7.3vw, 34px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .avFaces {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .avFaces .avatarArt {
+    width: 65%;
+  }
+}
+@media (max-width: 374px) {
+  .avTools svg,
+  .avTabs svg {
+    display: none;
+  }
+  .avStudio {
+    grid-template-columns: 42% 1fr;
+    gap: 9px;
+  }
+  .avTile b {
+    font-size: 0.74rem;
+  }
+  .avLink small {
+    max-width: 123px;
+  }
+}
+@media (max-height: 630px) {
+  .avStudio {
+    position: static;
+  }
+  .avShop button {
+    scroll-margin-top: 8px;
+  }
+}

@@ -1,3 +1,4 @@
+import { saveAvatar, updateAvatar } from "./avatar";
 import { addComment, removeComment, changeComment } from "./comments";
 import { z } from "zod";
 import { Db, check, digest, normalize, passwordHash } from "./db";
@@ -90,6 +91,7 @@ const details = { name, color: z.string().regex(/^#[0-9A-Fa-f]{6}$/) };
 const profile = { name, login: name, department: id.nullable() };
 const command = z.discriminatedUnion("type", [
   readingBatch,
+  saveAvatar,
   addComment,
   removeComment,
   planCommand,
@@ -179,6 +181,7 @@ async function handle(
   { command: c, reason }: Body,
   mid: string,
 ) {
+  if (c.type === "saveAvatar") return updateAvatar(db, me.id, c);
   if (c.type === "addComment" || c.type === "removeComment")
     return changeComment(db, me, c);
   if (c.type === "readingBatch")

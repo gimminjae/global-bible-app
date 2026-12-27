@@ -53,8 +53,19 @@ export async function changeComment(
     "읽기 계획이 바뀌었습니다. 본문을 다시 확인해 주세요.",
     409,
   );
-  return db.one<{ id: string }>(
-    "insert into mission_comments(mission_date,author_id,passage,body) values($1,$2,$3,$4) returning id",
+  // Use the database clock at the write itself. A form opened before midnight
+  // may arrive after the cutoff, even inside a transaction that began earlier.
+  const inserted = await db.first<{ id: string }>(
+    `insert into mission_comments(mission_date,author_id,passage,body)
+     select $1::date,$2::uuid,$3,$4
+     where $1::date >= (clock_timestamp() at time zone 'Asia/Seoul')::date
+     returning id`,
     [c.day, me.id, passageText(plan.ranges), c.body],
   );
+  check(
+    inserted,
+    "미션 날짜가 지나 댓글 등록이 마감되었습니다. (한국 시간 기준)",
+    409,
+  );
+  return inserted;
 }

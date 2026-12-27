@@ -461,6 +461,55 @@ try {
     await p.getByLabel("조회 월").selectOption("1");
     await p.getByText(/년 1월에 읽은/).waitFor();
     await fits();
+    await button("홈").click();
+    await button("아바타 꾸미기").click();
+    await heading("아바타 꾸미기");
+    const tile = (name: string) =>
+      p.locator(".avTile").filter({ hasText: name });
+    assert.equal(d.wallet.chapters, 6);
+    await button("포인트 내역 6P").click();
+    await heading("내 포인트");
+    await button("확인").click();
+    calls.length = 0;
+    await tile("왕비 에스더").click();
+    assert.ok(await button("6P 부족해요").isDisabled());
+    await tile("목동 다윗").click();
+    await button("소품").click();
+    await tile("올리브 가지").click();
+    await button("얼굴").click();
+    await button("윙크").click();
+    await button("동그란 안경").click();
+    for (const width of [320, 390, 768, 1280, 375]) {
+      await p.setViewportSize({ width, height: 812 });
+      await fits();
+    }
+    await button("구매하고 저장 · 5P").click();
+    await heading("아이템 구매");
+    assert.deepEqual(calls, []);
+    await button("5P 사용하고 저장").click();
+    await button("포인트 내역 1P").waitFor();
+    assert.deepEqual(calls, ["/api/change"]);
+    await p.reload();
+    await heading("아바타 꾸미기");
+    await button("내 옷장").click();
+    await tile("목동 다윗").getByText("보유").waitFor();
+    assert.equal(await tile("왕비 에스더").count(), 0);
+    const bought = await state();
+    assert.equal(bought.me.avatar.outfit, "david");
+    assert.equal(bought.me.avatar.prop, "sprig");
+    assert.equal(bought.me.avatar.expression, 2);
+    assert.equal(bought.me.avatar.glasses, true);
+    assert.equal(bought.wallet.spent, 5);
+    await tile("하늘 셔츠").click();
+    await button("아바타 저장").click();
+    await p.locator(".avSave:disabled").waitFor();
+    await tile("목동 다윗").click();
+    await button("아바타 저장").click();
+    await p.locator(".avSave:disabled").waitFor();
+    assert.equal((await state()).wallet.spent, 5);
+    console.log(
+      "아바타 시착 쓰기 0회 · 잔액 부족 · 구매 저장 1회 · 새로고침 · 무료 재착용 확인",
+    );
     await button("내 정보").click();
     await p
       .getByRole("searchbox", { name: "변경 이력 검색" })
@@ -572,8 +621,10 @@ try {
     );
     await p.getByText("화평부", { exact: true }).first().waitFor();
     await fits();
-    // Use a past year to exercise several plan dates without a fake system clock.
-    const previous = Number(today().slice(0, 4)) - 1;
+    // New comments use an open mission. Backdated reading uses the same passages in a past year.
+    const current = Number(today().slice(0, 4));
+    const previous = Math.min(2025, current - 1),
+      discussion = Math.max(2028, current + 1);
     const setup = async (command: object) => {
       const r = await p.request.post(origin + "/api/change", {
         headers: { Origin: origin },
@@ -581,22 +632,24 @@ try {
       });
       assert.equal(r.status(), 200);
     };
-    await setup({ type: "year", year: previous, closed: false });
-    await setup({
-      type: "plan",
-      year: previous,
-      department: null,
-      title: "겨울 계획",
-      version: null,
-      days: {
-        [previous + "-01-31"]: [
-          { book: 1, start: 49, end: 50 },
-          { book: 2, start: 1, end: 2 },
-        ],
-        [previous + "-02-01"]: [{ book: 2, start: 3, end: 5 }],
-      },
-    });
-    await p.goto(origin + "/plans?year=" + previous);
+    for (const year of [discussion, previous]) {
+      await setup({ type: "year", year, closed: false });
+      await setup({
+        type: "plan",
+        year,
+        department: null,
+        title: "겨울 계획",
+        version: null,
+        days: {
+          [year + "-01-31"]: [
+            { book: 1, start: 49, end: 50 },
+            { book: 2, start: 1, end: 2 },
+          ],
+          [year + "-02-01"]: [{ book: 2, start: 3, end: 5 }],
+        },
+      });
+    }
+    await p.goto(origin + "/plans?year=" + discussion);
     await heading("겨울 계획");
     await p.getByLabel("계획 월").selectOption("1");
     await p.getByText("창세기 49–50장, 출애굽기 1–2장").click();
@@ -623,7 +676,7 @@ try {
       assert.equal(
         (
           await peer.request.get(
-            origin + "/api/mission?day=" + previous + "-01-31",
+            origin + "/api/mission?day=" + discussion + "-01-31",
           )
         ).status(),
         401,
@@ -668,7 +721,7 @@ try {
     });
     report.setDefaultTimeout(6000);
     try {
-      await report.goto(origin + "/plans?year=" + previous + "&month=1");
+      await report.goto(origin + "/plans?year=" + discussion + "&month=1");
       await report.getByRole("button", { name: "묵상 댓글 집계" }).click();
       await report.getByRole("heading", { name: "묵상 댓글 집계" }).waitFor();
       const scope = report.getByLabel("집계 기간");
@@ -741,8 +794,6 @@ try {
       await report.close();
     }
     calls.length = 0;
-    await p.locator(".missionCheck summary").click();
-    await button("이날 분량 선택").click();
     await comment.fill("작성 중인 다음 댓글");
     await button("다음 미션").click();
     await heading("출애굽기 3–5장");
@@ -756,6 +807,46 @@ try {
     await heading("창세기 49–50장, 출애굽기 1–2장");
     assert.equal(await comment.inputValue(), "작성 중인 다음 댓글");
     await comment.fill("");
+    assert.deepEqual(calls, ["/api/mission", "/api/mission"]);
+    const beforeDelete = (await state()).wallet.comments;
+    await p.locator(".missionComment .link").click();
+    await p
+      .locator("dialog")
+      .getByRole("button", { name: "삭제", exact: true })
+      .click();
+    await p.getByText("아직 묵상 댓글이 없습니다.").waitFor();
+    assert.equal((await state()).wallet.comments, beforeDelete - 1);
+
+    const expired = previous + "-01-31";
+    await p.goto(origin + "/mission?day=" + expired);
+    await p.getByText(/미션 날짜가 지나 댓글 등록이 마감/).waitFor();
+    assert.equal(await comment.count(), 0);
+    assert.equal(await button("댓글 등록").count(), 0);
+    const old = await (
+      await p.request.get(origin + "/api/mission?day=" + expired)
+    ).json();
+    const blocked = await p.request.post(origin + "/api/change", {
+      headers: { Origin: origin },
+      data: {
+        requestId: crypto.randomUUID(),
+        command: {
+          type: "addComment",
+          day: expired,
+          version: old.plan.version,
+          body: "지난 날짜 등록 시도",
+        },
+      },
+    });
+    assert.equal(blocked.status(), 409);
+    assert.match((await blocked.json()).error, /미션 날짜/);
+    assert.deepEqual((await state()).wallet, old.wallet);
+    calls.length = 0;
+    await p.locator(".missionCheck summary").click();
+    await button("이날 분량 선택").click();
+    await button("다음 미션").click();
+    await heading("출애굽기 3–5장");
+    await button("이전 미션").click();
+    await heading("창세기 49–50장, 출애굽기 1–2장");
     await button("다음 미션").click();
     await p
       .locator(".daily")
@@ -776,12 +867,8 @@ try {
     await p.reload();
     await heading("출애굽기 3–5장");
     await button("이전 미션").click();
-    await p.locator(".missionComment .link").click();
-    await p
-      .locator("dialog")
-      .getByRole("button", { name: "삭제", exact: true })
-      .click();
-    await p.getByText("아직 묵상 댓글이 없습니다.").waitFor();
+    await p.getByText(/미션 날짜가 지나 댓글 등록이 마감/).waitFor();
+    assert.equal(await comment.count(), 0);
     await p.getByText(/4장 완료 · 0장 남음/).waitFor();
     const january = await (
       await p.request.get(origin + "/api/state?year=" + previous + "&month=1")
@@ -804,7 +891,7 @@ try {
       1,
     );
     console.log(
-      "읽기 전 공개 댓글 작성, 날짜별 분리, 본인 삭제, 월 경계 5장 일괄 저장 확인",
+      "읽기 전 공개 댓글 작성, 날짜별 분리, 삭제 포인트 회수, 지난 미션 댓글 차단, 월 경계 5장 일괄 저장 확인",
     );
     const account = await browser.newContext();
     try {

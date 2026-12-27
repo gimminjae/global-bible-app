@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import {
   BookOpen,
   Check,
@@ -154,6 +154,30 @@ function CheckReading({
   );
 }
 
+// Base the countdown on the server timestamp rather than the phone's time zone.
+function useMissionDay(updated: string) {
+  const [day, setDay] = useState(() => today(new Date(updated)));
+  useEffect(() => {
+    const offset = Date.parse(updated) - Date.now();
+    let timer: ReturnType<typeof setTimeout>;
+    function update() {
+      const now = Date.now() + offset;
+      const current = today(new Date(now));
+      setDay(current);
+      const midnight = Date.parse(current + "T00:00:00+09:00") + 86400000;
+      clearTimeout(timer);
+      timer = setTimeout(update, midnight - now + 1);
+    }
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [updated]);
+  return day;
+}
+
 type Draft = { body: string; version: string; requestId: string };
 export function Mission() {
   const { data: d, view, go, run, save, notify, busy, open, reload } = useApp();
@@ -162,7 +186,8 @@ export function Mission() {
     Object.values(drafts).some((v) => v.body.trim()),
   );
   const date = view.day!;
-  const now = today();
+  const now = useMissionDay(d.updated);
+  const expired = date < now;
   const days = d.plan?.days ?? {};
   const dates = Array.from(
     new Set([...Object.keys(days), ...Object.keys(d.commentCounts), date]),
@@ -188,7 +213,7 @@ export function Mission() {
     setDrafts((prev) => ({ ...prev, [date]: item }));
   }
   async function post() {
-    if (!draft || !body.trim() || changed) return;
+    if (!draft || !body.trim() || changed || closed || expired) return;
     await save(
       {
         type: "addComment",
@@ -205,7 +230,7 @@ export function Mission() {
       delete copy[date];
       return copy;
     });
-    notify("묵상 댓글을 등록했습니다.");
+    notify("묵상 댓글을 등록했습니다. +1P");
     top.current?.scrollIntoView({ block: "start" });
   }
   function remove(id: string) {
@@ -213,7 +238,9 @@ export function Mission() {
       title: "댓글 삭제",
       label: "삭제",
       danger: true,
-      content: <p>내가 작성한 묵상 댓글을 삭제할까요?</p>,
+      content: (
+        <p>내가 작성한 묵상 댓글을 삭제할까요? 적립된 1P도 차감됩니다.</p>
+      ),
       onSubmit: async () => {
         await save(
           { type: "removeComment", id },
@@ -223,7 +250,7 @@ export function Mission() {
             ? { ...view, page: page - 1 }
             : view,
         );
-        notify("댓글을 삭제했습니다.");
+        notify("댓글을 삭제했습니다. -1P");
       },
     });
   }
@@ -300,9 +327,11 @@ export function Mission() {
               : "이전 미션의 묵상"}
           </h1>
           <p>
-            {passage
-              ? "말씀을 읽고 마음에 남은 구절이나 생각을 댓글로 나눠 보세요."
-              : "현재 계획에 본문이 없는 날입니다. 남겨 둔 댓글은 계속 볼 수 있어요."}
+            {!passage
+              ? "현재 계획에 본문이 없는 날입니다. 남겨 둔 댓글은 계속 볼 수 있어요."
+              : expired || closed
+                ? "이날의 말씀과 함께 나눈 묵상을 다시 살펴보세요."
+                : "말씀을 읽고 마음에 남은 구절이나 생각을 댓글로 나눠 보세요."}
           </p>
         </div>
         {passage && (
@@ -328,7 +357,7 @@ export function Mission() {
           <Users size={15} />
           청년회 회원 모두에게 이름과 댓글이 공개됩니다.
         </small>
-        {passage && !closed ? (
+        {passage && !closed && !expired ? (
           <form
             className="commentForm"
             onSubmit={(e) => {
@@ -336,6 +365,9 @@ export function Mission() {
               void run(post);
             }}
           >
+            <small>
+              {shortDate(date)} 밤 12시 마감 (한국 시간) · 댓글당 1P
+            </small>
             <textarea
               aria-label="묵상 댓글"
               placeholder="오늘 말씀을 읽고 느낀 점을 남겨 주세요."
@@ -365,16 +397,36 @@ export function Mission() {
             </div>
           </form>
         ) : (
-          closed && (
-            <p className="muted mt-4">
-              마감된 연도에는 댓글을 등록할 수 없습니다.
-            </p>
+          (closed || expired) && (
+            <div className="mt-4">
+              <p className="muted">
+                {expired
+                  ? "미션 날짜가 지나 댓글 등록이 마감되었습니다. (한국 시간 기준)"
+                  : "마감된 연도에는 댓글을 등록할 수 없습니다."}
+              </p>
+              {body.trim() && (
+                <label className="mt-3">
+                  작성 중이던 내용은 복사할 수 있어요.
+                  <textarea readOnly rows={3} value={body} />
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => write("")}
+                  >
+                    임시 글 지우기
+                  </button>
+                </label>
+              )}
+            </div>
           )
         )}
         {!count && <Empty>아직 묵상 댓글이 없습니다.</Empty>}
         {d.comments.map((c) => (
           <article className="missionComment" key={c.id}>
-            <Avatar who={{ name: c.name, photo: null }} size={37} />
+            <Avatar
+              who={{ name: c.name, photo: null, avatar: c.avatar }}
+              size={37}
+            />
             <div className="grow min-w-0">
               <div className="between">
                 <div className="flex flex-wrap gap-x-2 items-baseline">

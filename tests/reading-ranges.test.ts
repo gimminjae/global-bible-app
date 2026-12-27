@@ -42,6 +42,8 @@ test("기존 저장 단위와 묵상을 유지하며 연속 구간만 압축한�
   assert.ok(setup.includes(readingRanges));
   await db.query(setup.replace(readingRanges, "").replace(readingRepeats, ""));
   await db.query(file("add-reading-totals"));
+  await db.query(file("avatar-wardrobe"));
+  await db.query(file("avatar-wardrobe"));
   await db.query(`
     set search_path=youth,pg_catalog;
     insert into reading_years(year) values(2025);

@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { verify } from "@node-rs/argon2";
 import { check, Db, digest, normalize, passwordHash } from "./db";
 import type { Member } from "../domain/common";
-export const personFields = `m.id,m.name,m.department_id,m.admin,m.active,
+export const publicAvatar = `(select av.look from member_avatars av where av.member_id=m.id and av.visible) avatar`;
+export const personFields = `${publicAvatar},m.id,m.name,m.department_id,m.admin,m.active,
  exists(select 1 from department_editors e where e.member_id=m.id and e.department_id=m.department_id) editor,
  (select id from image_assets i where i.member_id=m.id and status='ready') photo`;
 export const memberFields = personFields + ",m.login_name,m.must_change";

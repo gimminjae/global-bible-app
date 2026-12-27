@@ -4,6 +4,7 @@ import type { Screen } from "@/server/dashboard";
 
 const paths: Record<string, Screen> = {
   "/": "home",
+  "/avatar": "avatar",
   "/plans": "plans",
   "/mission": "mission",
   "/comment-stats": "comment-stats",
@@ -74,6 +75,7 @@ export class ScreenCache {
   get(v: View) {
     if (
       !this.current ||
+      v.path === "/avatar" ||
       v.path === "/admin" ||
       v.path === "/mission" ||
       v.path === "/comment-stats" ||
@@ -98,7 +100,7 @@ export class ScreenCache {
     )
       this.clear();
     this.current = d;
-    if (v.path === "/comment-stats") return;
+    if (v.path === "/comment-stats" || v.path === "/avatar") return;
     const key = screenRequest(v, d);
     this.entries.delete(key);
     if (this.entries.size >= limit)

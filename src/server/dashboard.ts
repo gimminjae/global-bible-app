@@ -1,6 +1,7 @@
+import { walletSql } from "./avatar";
 import { z } from "zod";
 import { check, type Db } from "./db";
-import { allowOwner, memberFields, personFields } from "./auth";
+import { allowOwner, memberFields, personFields, publicAvatar } from "./auth";
 import {
   COMMENT_PAGE_SIZE,
   type Dashboard,
@@ -14,6 +15,7 @@ import {
 
 export const screens = [
   "home",
+  "avatar",
   "reading",
   "plans",
   "mission",
@@ -27,6 +29,7 @@ export type Screen = (typeof screens)[number];
 
 type Snapshot = Pick<
   Dashboard,
+  | "wallet"
   | "year"
   | "years"
   | "commentStats"
@@ -147,7 +150,7 @@ export async function dashboard(
     select b.*, ${autoSheet ? "(select id from reading_sheets s where s.member_id=b.owner_id and s.year=b.year and not s.archived order by s.created_at,s.id limit 1)" : "b.requested_sheet"} as sheet, $17::date as mission_day, $18::int comment_offset, make_date(b.year,coalesce($15::int, case when b.year>$2 then 1 when b.year<$2 then 12 else $16::int end),1) period
     from base b
    )
-   select c.year,c.sheet as selected,extract(month from c.period)::int as "month",
+   select ${walletSql("c.actor")} as wallet, c.year,c.sheet as selected,extract(month from c.period)::int as "month",
     ${
       plans || mission || home
         ? `coalesce((select json_object_agg(k.day,k.n) from (
@@ -159,7 +162,7 @@ export async function dashboard(
     ${list(
       mission,
       `
-      select mc.id,m.name,mc.author_id=c.actor as mine,mc.passage,mc.body,
+      select mc.id,m.name,${publicAvatar},mc.author_id=c.actor as mine,mc.passage,mc.body,
        to_char(mc.created_at at time zone 'Asia/Seoul','YYYY.MM.DD HH24:MI') as time
       from mission_comments mc join members m on m.id=mc.author_id
       where mc.mission_date=c.mission_day order by mc.created_at desc,mc.id desc
@@ -320,6 +323,7 @@ export async function dashboard(
     "개설된 연도가 아닙니다.",
     400,
   );
+  me = { ...me, avatar: r.wallet.visible ? r.wallet.look : null };
   const owner = proxy ? r.person : me;
   check(owner, "요청한 정보를 찾을 수 없습니다.", 404);
   allowOwner(me, owner);
@@ -333,6 +337,7 @@ export async function dashboard(
     rounds: 0,
   };
   return {
+    wallet: r.wallet,
     commentStats: r.commentStats,
     commentCounts: r.commentCounts,
     comments: r.comments,

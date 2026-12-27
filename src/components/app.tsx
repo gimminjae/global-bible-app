@@ -30,6 +30,7 @@ import { ScreenCache, screenRequest } from "./screen-cache";
 import { Home, Ranking, Departments } from "./overview";
 import { CommentStats } from "./comment-stats";
 import { Mission } from "./mission";
+import { Wardrobe } from "./wardrobe";
 import { Plans } from "./plans";
 import { Reading } from "./reading";
 import { Admin, Profile } from "./admin";
@@ -109,9 +110,11 @@ export default function App({
     )
       return true;
     return window.confirm(
-      draft.path === "/mission"
-        ? "작성 중인 댓글이나 저장하지 않은 읽기 기록을 버리고 이동할까요?"
-        : "저장하지 않은 읽기표 변경 사항이 있습니다. 모두 버리고 이동할까요?",
+      draft.path === "/avatar"
+        ? "저장하지 않은 아바타 변경 사항을 버리고 이동할까요?"
+        : draft.path === "/mission"
+          ? "작성 중인 댓글이나 저장하지 않은 읽기 기록을 버리고 이동할까요?"
+          : "저장하지 않은 읽기표 변경 사항이 있습니다. 모두 버리고 이동할까요?",
     );
   }, []);
   const reset = useCallback(
@@ -512,6 +515,7 @@ export default function App({
                 onClick={() => go(path)}
                 aria-current={
                   path === (pending ?? view).path ||
+                  (path === "/me" && (pending ?? view).path === "/avatar") ||
                   (path === "/plans" &&
                     (pending ?? view).path === "/mission") ||
                   (path === "/departments" &&
@@ -526,25 +530,27 @@ export default function App({
             ))}
           </nav>
           <div className="tools">
-            <div className="year">
-              <CalendarDays size={17} />
-              <Select
-                aria-label="연도"
-                value={pending?.year ?? data.year}
-                onChange={(e) =>
-                  go(view.path === "/mission" ? "/plans" : view.path, {
-                    ...(view.path === "/comment-stats" ? view : {}),
-                    year: Number(e.target.value),
-                  })
-                }
-              >
-                {data.years.map((y) => (
-                  <option key={y.year} value={y.year}>
-                    {y.year}년{y.closed ? " · 마감" : ""}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            {view.path !== "/avatar" && (
+              <div className="year">
+                <CalendarDays size={17} />
+                <Select
+                  aria-label="연도"
+                  value={pending?.year ?? data.year}
+                  onChange={(e) =>
+                    go(view.path === "/mission" ? "/plans" : view.path, {
+                      ...(view.path === "/comment-stats" ? view : {}),
+                      year: Number(e.target.value),
+                    })
+                  }
+                >
+                  {data.years.map((y) => (
+                    <option key={y.year} value={y.year}>
+                      {y.year}년{y.closed ? " · 마감" : ""}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
             <button aria-label="내 프로필" onClick={() => go("/me")}>
               <Avatar who={me} size={37} />
             </button>
@@ -555,12 +561,14 @@ export default function App({
         <div className="wrap page pagePending" role="status">
           <div className="between">
             <strong>
-              {pending.path === "/mission"
-                ? "말씀 미션"
-                : pending.path === "/comment-stats"
-                  ? "묵상 댓글 집계"
-                  : (routes.find(([path]) => path === pending.path)?.[1] ??
-                    "홈")}
+              {pending.path === "/avatar"
+                ? "아바타 꾸미기"
+                : pending.path === "/mission"
+                  ? "말씀 미션"
+                  : pending.path === "/comment-stats"
+                    ? "묵상 댓글 집계"
+                    : (routes.find(([path]) => path === pending.path)?.[1] ??
+                      "홈")}
             </strong>
             <span className="muted">불러오는 중</span>
           </div>
@@ -599,7 +607,9 @@ export default function App({
             <button onClick={() => fail("")}>닫기</button>
           </div>
         )}
-        {view.path === "/reading" ? (
+        {view.path === "/avatar" ? (
+          <Wardrobe />
+        ) : view.path === "/reading" ? (
           <Reading />
         ) : view.path === "/comment-stats" && (me.admin || me.editor) ? (
           <CommentStats />

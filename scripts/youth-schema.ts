@@ -26,3 +26,8 @@ export const missionComments = readFileSync(
   "supabase/migrations/20261227072924_mission_comments.sql",
   "utf8",
 );
+
+export const avatarWardrobe = readFileSync(
+  "supabase/migrations/20261227081055_avatar_wardrobe.sql",
+  "utf8",
+);

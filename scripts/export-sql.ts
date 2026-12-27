@@ -4,6 +4,7 @@ import {
   readingRanges,
   readingRepeats,
   missionComments,
+  avatarWardrobe,
 } from "./youth-schema";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { books } from "../src/domain/common";
@@ -108,6 +109,14 @@ commit;`,
 );
 
 write(
+  "avatar-wardrobe.sql",
+  `-- 청년회 전용. 기존 읽기 및 댓글 데이터는 그대로 유지합니다.
+begin;
+${avatarWardrobe.trim()}
+commit;`,
+);
+
+write(
   "new-project.sql",
   `
 -- 신규 프로젝트 전용. youth 스키마와 youth_app 역할이 없는 DB에서 한 번 실행하세요.
@@ -128,6 +137,7 @@ ${youthSchema}
 ${readingRanges}
 ${readingRepeats}
 ${missionComments}
+${avatarWardrobe}
 ${youthSeed}
 
 insert into youth.bible_books (id, code, name, size) values

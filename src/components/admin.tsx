@@ -1,3 +1,4 @@
+import { WardrobeLink } from "./wardrobe";
 import { useState } from "react";
 import {
   KeyRound,
@@ -155,6 +156,7 @@ export function Profile() {
   return (
     <>
       <Title title="내 정보" />
+      <WardrobeLink />
       <div className="card pad">
         <div className="flex gap-5 items-center mb-6">
           <Photo who={me} />
@@ -166,6 +168,9 @@ export function Profile() {
               · {me.admin ? "관리자" : me.editor ? "임원" : "회원"}
             </p>
             <small>로그인 이름　{me.login_name}</small>
+            {me.avatar && (
+              <small>아바타 사용 중에도 기존 사진은 유지됩니다.</small>
+            )}
           </div>
         </div>
         <button

@@ -285,7 +285,11 @@ export function useReadingDraft(hasText = false) {
     retry.current = null;
     setDrafts({});
     setReview(false);
-    notify("읽기표 변경 사항을 저장했습니다.");
+    const delta = owner.id === me.id ? count - removed : 0;
+    notify(
+      "읽기표 변경 사항을 저장했습니다." +
+        (delta ? ` ${delta > 0 ? "+" : ""}${delta}P` : ""),
+    );
   }
   return {
     d,

@@ -1,3 +1,4 @@
+import { WardrobeLink } from "./wardrobe";
 import { CommentStatsLink } from "./comment-stats";
 import {
   BookOpen,
@@ -207,6 +208,7 @@ export function Home() {
           </div>
         </div>
       </section>
+      <WardrobeLink />
       {d.year < 2027 && d.years.some((y) => y.year === 2027) && (
         <button
           className="card pad interactive mt-4 w-full between text-left gap-3"

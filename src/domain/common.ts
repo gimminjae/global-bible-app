@@ -1,11 +1,10 @@
+import type { Look, Wallet } from "./avatar";
 import type { ReadingPlan } from "./plan";
 import books from "./books.json";
 export { books };
 export const REFLECTION_LIMIT = 2000;
-export const today = () =>
-  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(
-    new Date(),
-  );
+export const today = (at = new Date()) =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(at);
 export const currentYear = () => Number(today().slice(0, 4));
 export const percent = (count: number, total = 1189) =>
   total ? Math.round((count / total) * 10000) / 100 : 0;
@@ -30,6 +29,7 @@ export function ranks<T>(
     });
 }
 export type Person = {
+  avatar: Look | null;
   id: string;
   name: string;
   department_id: string | null;
@@ -89,6 +89,7 @@ export type Audit = {
   detail: Record<string, unknown>;
 };
 export type MissionComment = {
+  avatar: Look | null;
   id: string;
   name: string;
   mine: boolean;
@@ -105,6 +106,7 @@ export type CommentStatsRow = Pick<
   months: Record<string, number>;
 };
 export type Dashboard = {
+  wallet: Wallet;
   commentStats: CommentStatsRow[];
   commentCounts: Record<string, number>;
   comments: MissionComment[];
