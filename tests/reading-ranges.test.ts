@@ -6,7 +6,11 @@ import { Client } from "pg";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
-import { readingRanges, readingRepeats } from "../scripts/youth-schema";
+import {
+  readingRanges,
+  readingRepeats,
+  planSuperAdmins,
+} from "../scripts/youth-schema";
 
 test("기존 저장 단위와 묵상을 유지하며 연속 구간만 압축한다", async (t) => {
   const password = randomBytes(24).toString("hex");
@@ -40,7 +44,12 @@ test("기존 저장 단위와 묵상을 유지하며 연속 구간만 압축한�
   // Reconstruct a pre-upgrade installation with the same books and triggers.
   const setup = file("new-project");
   assert.ok(setup.includes(readingRanges));
-  await db.query(setup.replace(readingRanges, "").replace(readingRepeats, ""));
+  await db.query(
+    setup
+      .replace(planSuperAdmins, "")
+      .replace(readingRanges, "")
+      .replace(readingRepeats, ""),
+  );
   await db.query(file("add-reading-totals"));
   await db.query(file("avatar-wardrobe"));
   await db.query(file("avatar-wardrobe"));
@@ -60,6 +69,43 @@ test("기존 저장 단위와 묵상을 유지하며 연속 구간만 압축한�
     insert into reading_events(sheet_id,year,recorded_by,book_id,chapter,read_date,reflection)
       select id,2025,member_id,1,9,'2025-01-03','묵상' from reading_sheets;
     update reading_events set voided_at=now(),voided_by=recorded_by,reflection=null where chapter=7;`);
+  await t.test(
+    "기존 단독 관리자만 최초 지정하고 앱 역할은 슈퍼 권한을 바꿀 수 없다",
+    async () => {
+      await db.query("update members set admin=true");
+      await db.query(file("plan-super-admins"));
+      assert.equal(
+        (await db.query("select member_id from super_admins")).rowCount,
+        1,
+      );
+      await db.query(
+        "insert into members(name,login_name,password_hash,admin) values('관리자2','관리자2','unused',true)",
+      );
+      await db.query(file("plan-super-admins"));
+      await db.query("set role youth_app");
+      try {
+        assert.deepEqual(
+          (
+            await db.query(
+              "select name from members join super_admins on members.id=member_id",
+            )
+          ).rows,
+          [{ name: "테스트" }],
+        );
+        await assert.rejects(
+          db.query(
+            "insert into super_admins select id from members where admin and name='관리자2'",
+          ),
+          { code: "42501" },
+        );
+        await assert.rejects(db.query("delete from super_admins"), {
+          code: "42501",
+        });
+      } finally {
+        await db.query("reset role");
+      }
+    },
+  );
   const totals = async () =>
     (
       await db.query(`

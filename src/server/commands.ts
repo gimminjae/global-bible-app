@@ -2,7 +2,7 @@ import { saveAvatar, updateAvatar } from "./avatar";
 import { addComment, removeComment, changeComment } from "./comments";
 import { z } from "zod";
 import { Db, check, digest, normalize, passwordHash } from "./db";
-import { planCommand, resetPlan, updatePlan } from "./plans";
+import { planCommand, resetPlan, deletePlanDays, updatePlan } from "./plans";
 import { allowWrite } from "./auth";
 import { applyReadingBatch } from "./reading-batch";
 import { books, type Member, today } from "../domain/common";
@@ -96,6 +96,7 @@ const command = z.discriminatedUnion("type", [
   removeComment,
   planCommand,
   resetPlan,
+  deletePlanDays,
   z.object({ type: z.literal("sheet"), member: id, year, name }),
   z.object({
     type: z.literal("editSheet"),
@@ -192,10 +193,18 @@ async function handle(
     target?: string | null,
     dept?: string | null,
   ) => audit(db, me, action, detail, reason, target, dept);
-  if (c.type === "plan" || c.type === "inheritPlan") {
+  if (
+    c.type === "plan" ||
+    c.type === "inheritPlan" ||
+    c.type === "deletePlanDays"
+  ) {
     const details = await updatePlan(db, me, c);
     await log(
-      c.type === "plan" ? "계획 저장" : "공통 계획 적용",
+      c.type === "deletePlanDays"
+        ? "계획 날짜 삭제"
+        : c.type === "plan"
+          ? "계획 저장"
+          : "공통 계획 적용",
       details,
       null,
       c.department,
@@ -273,6 +282,23 @@ async function handle(
       );
       await log("연간 집계 변경", { before, after: c }, c.id, c.department);
       return {};
+    }
+    if (
+      (c.type === "reset" || c.type === "editMember") &&
+      (await db.first("select member_id from super_admins where member_id=$1", [
+        c.id,
+      ]))
+    ) {
+      check(
+        me.super_admin,
+        "슈퍼 관리자 계정은 슈퍼 관리자만 변경할 수 있습니다.",
+      );
+      if (c.type === "editMember")
+        check(
+          c.active && c.admin,
+          "슈퍼 관리자 계정의 관리자 권한과 활성 상태를 유지해 주세요.",
+          409,
+        );
     }
     if (c.type === "reset") {
       check(c.id !== me.id, "본인 비밀번호는 내 정보에서 변경하세요.", 400);

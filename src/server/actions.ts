@@ -34,6 +34,7 @@ const image = z.object({ id: z.uuid() });
 const exclusiveCommands = [
   "plan",
   "inheritPlan",
+  "deletePlanDays",
   "department",
   "editMember",
   "reset",
@@ -70,7 +71,7 @@ export async function execute(
           "select current_user as role,(select count(*)::int from bible_books) books,(select count(*)::int from bible_chapters) chapters",
         );
         await db.all(`select e.reflection,e.end_chapter,e.delta,t.rounds,d.participants
-          from reading_events e, member_reading_totals t, department_reading_totals d,reading_plans p,monthly_readers r,mission_comments mc,member_avatars av,avatar_purchases ap limit 0`);
+          from reading_events e, member_reading_totals t, department_reading_totals d,reading_plans p,monthly_readers r,mission_comments mc,member_avatars av,avatar_purchases ap,super_admins sa limit 0`);
         check(
           row.role === "youth_app" && row.books === 66 && row.chapters === 1189,
           "성경 목록과 DB 역할을 확인해 주세요.",

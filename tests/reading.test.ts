@@ -744,7 +744,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         department: dept,
         version: shared.version,
         title: "부서별 통독",
-        days: { "2027-01-02": [{ book: 1, start: 1, end: 2 }] },
+        days: { ...shared.days, "2027-01-02": [{ book: 1, start: 1, end: 2 }] },
       };
       await assert.rejects(change(plain, edit), denies(403));
       await assert.rejects(change(other, edit), denies(403));
@@ -759,12 +759,32 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         }),
         denies(400),
       );
+      await assert.rejects(
+        change(editor, {
+          ...edit,
+          days: { "2027-01-02": edit.days["2027-01-02"] },
+        }),
+        denies(403),
+      );
       const key = randomUUID();
       await change(editor, edit, undefined, key);
       await change(editor, edit, undefined, key);
       const custom = (await get(plain, "year=2027")).plan!;
       assert.equal(custom.department_id, dept);
       assert.deepEqual(custom.days, edit.days);
+      const target = { year: 2027, department: dept, version: custom.version };
+      await assert.rejects(
+        change(editor, {
+          type: "deletePlanDays",
+          ...target,
+          dates: ["2027-01-02", "2027-02-01"],
+        }),
+        denies(403),
+      );
+      await assert.rejects(
+        change(editor, { type: "inheritPlan", ...target }),
+        denies(403),
+      );
       assert.deepEqual((await get(other, "year=2027")).plan, shared);
       await assert.rejects(change(editor, edit), denies(409));
       await t.test(
@@ -1203,7 +1223,7 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         department: data.me.department_id,
         version: data.plan?.version ?? null,
         title: "오늘의 계획",
-        days: { [day]: [{ book: 1, start: 1, end: 2 }] },
+        days: { ...data.plan?.days, [day]: [{ book: 1, start: 1, end: 2 }] },
       });
       const version = (await get(user)).plan!.version;
       const { id } = await change(user, {
@@ -1341,6 +1361,167 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       assert.equal(
         (await get(admin, "member=" + initial.me.id)).owner.avatar,
         null,
+      );
+    },
+  );
+  await t.test(
+    "슈퍼 관리자만 날짜를 일괄 삭제하고, 부서와 공통 계획·댓글·이력은 분리된다",
+    async () => {
+      const regular = await sign("정하늘");
+      const who = (await get(regular)).me;
+      const owner = (await get(admin)).me;
+      assert.equal(owner.super_admin, true);
+      const promote = {
+        type: "editMember",
+        id: who.id,
+        name: who.name,
+        login: who.login_name,
+        department: who.department_id,
+        active: true,
+        editor: who.editor,
+        admin: true,
+      };
+      await change(admin, promote);
+      assert.equal((await get(regular)).me.admin, true);
+      assert.equal((await get(regular)).me.super_admin, false);
+      await assert.rejects(
+        change(regular, {
+          type: "reset",
+          id: owner.id,
+          password: "anotherPass123",
+        }),
+        denies(403),
+      );
+      await assert.rejects(
+        change(regular, { ...promote, id: owner.id, admin: false }),
+        denies(403),
+      );
+      await assert.rejects(
+        change(admin, { ...promote, id: owner.id, admin: false }),
+        denies(409),
+      );
+      const y = year + 5,
+        jan = y + "-01-31",
+        feb = y + "-02-01",
+        last = y + "-02-02";
+      const range = [{ book: 1, start: 1, end: 3 }];
+      const season = { type: "year", year: y, closed: false };
+      await change(admin, season);
+      const plan = {
+        type: "plan",
+        department: null,
+        year: y,
+        title: "날짜별 테스트",
+        days: { [jan]: range, [feb]: range, [last]: range },
+        version: null,
+      };
+      await change(regular, plan);
+      const state = () => get(plain, "year=" + y);
+      const shared = (await state()).plan!;
+      const { id } = await change(plain, {
+        type: "addComment",
+        version: shared.version,
+        day: jan,
+        body: "보존할 댓글",
+      });
+      const wallet = (await state()).wallet;
+      const history = (await get(plain)).entries;
+      assert.ok(history.length);
+      const remove = {
+        type: "deletePlanDays",
+        department: before.me.department_id,
+        year: y,
+        version: shared.version,
+        dates: [jan, feb],
+      };
+      for (const dates of [[], [jan, jan], [jan, y + "-02-30"]])
+        assert.equal(
+          input.safeParse({
+            command: { ...remove, dates },
+            requestId: randomUUID(),
+          }).success,
+          false,
+        );
+      for (const token of [plain, regular])
+        await assert.rejects(change(token, remove), denies(403));
+      await assert.rejects(
+        change(regular, { ...remove, department: null }),
+        denies(403),
+      );
+      await assert.rejects(
+        change(regular, {
+          ...plan,
+          version: shared.version,
+          days: { [last]: range },
+        }),
+        denies(403),
+      );
+      for (const missing of [y + "-05-01", year + "-01-01"])
+        await assert.rejects(
+          change(admin, { ...remove, dates: [jan, missing] }),
+          denies(409),
+        );
+      assert.deepEqual((await state()).plan, shared);
+      const requestId = randomUUID();
+      for (let i = 0; i < 2; i++)
+        await change(admin, remove, undefined, requestId);
+      await assert.rejects(change(admin, remove), denies(409));
+      const custom = (await state()).plan!;
+      assert.deepEqual(custom.days, { [last]: range });
+      assert.equal(custom.department_id, remove.department);
+      assert.deepEqual((await get(other, "year=" + y)).plan, shared);
+      const mission = await transaction(
+        async (db) =>
+          dashboard(
+            db,
+            await authenticate(db, plain),
+            new URLSearchParams({ day: jan }),
+            "mission",
+          ),
+        true,
+      );
+      assert.equal(mission.comments[0].id, id);
+      assert.equal(mission.commentCounts[jan], 1);
+      assert.deepEqual(mission.wallet, wallet);
+      assert.deepEqual((await get(plain)).entries, history);
+      const restore = {
+        type: "inheritPlan",
+        department: remove.department,
+        year: y,
+        version: custom.version,
+      };
+      await assert.rejects(change(regular, restore), denies(403));
+      await change(admin, {
+        ...remove,
+        dates: [last],
+        version: custom.version,
+      });
+      const empty = (await state()).plan!;
+      assert.deepEqual(empty.days, {});
+      await change(admin, { ...restore, version: empty.version });
+      assert.deepEqual((await state()).plan, shared);
+      const common = { ...remove, department: null };
+      await change(admin, { ...season, closed: true }, "마감");
+      await assert.rejects(change(admin, common), denies(409));
+      await change(admin, season, "재개");
+      await change(admin, common);
+      assert.deepEqual((await state()).plan!.days, { [last]: range });
+      assert.deepEqual((await get(other, "year=" + y)).plan!.days, {
+        [last]: range,
+      });
+      const log = await transaction(
+        (db) =>
+          db.all(
+            "select detail->'deletedDates' as dates from audit_logs where action='계획 날짜 삭제' and department_id=$1",
+            [remove.department],
+          ),
+        true,
+      );
+      assert.equal(log.length, 2);
+      assert.ok(
+        log.some(
+          (row) => JSON.stringify(row.dates) === JSON.stringify(remove.dates),
+        ),
       );
     },
   );

@@ -54,6 +54,7 @@ export function Logs() {
     active: "활성",
     admin: "관리자",
     editor: "임원",
+    deletedDates: "삭제한 날짜",
     department: "부서",
     group_id: "집계 부서",
     department_id: "소속",
@@ -176,7 +177,14 @@ export function Profile() {
             <p className="muted mt-1">
               {d.departments.find((t) => t.id === me.department_id)?.name ||
                 "미배정"}{" "}
-              · {me.admin ? "관리자" : me.editor ? "임원" : "회원"}
+              ·{" "}
+              {me.super_admin
+                ? "슈퍼 관리자"
+                : me.admin
+                  ? "관리자"
+                  : me.editor
+                    ? "임원"
+                    : "회원"}
             </p>
             <small>로그인 이름　{me.login_name}</small>
           </div>
@@ -283,15 +291,26 @@ export function Admin() {
           </label>
           {m ? (
             <>
-              <Toggle name="active" checked={m.active}>
-                활동 회원
-              </Toggle>
+              {m.super_admin ? (
+                <input type="hidden" name="active" value="on" />
+              ) : (
+                <Toggle name="active" checked={m.active}>
+                  활동 회원
+                </Toggle>
+              )}
               <Toggle name="editor" checked={m.editor}>
                 소속 부서 임원
               </Toggle>
-              <Toggle name="admin" checked={m.admin}>
-                전체 관리자
-              </Toggle>
+              {m.super_admin ? (
+                <>
+                  <input type="hidden" name="admin" value="on" />
+                  <small>슈퍼 관리자 계정</small>
+                </>
+              ) : (
+                <Toggle name="admin" checked={m.admin}>
+                  전체 관리자
+                </Toggle>
+              )}
               <p className="muted">
                 소속 변경 시 임원 권한은 해제됩니다. 새 부서의 임원 지정은 소속
                 변경 후 가능합니다. 월별 집계 부서는 다음 달부터 바뀝니다.
@@ -477,7 +496,11 @@ export function Admin() {
                     {m.login_name} ·{" "}
                     {d.departments.find((t) => t.id === m.department_id)
                       ?.name || "미배정"}
-                    {m.admin ? " · 관리자" : ""}
+                    {m.super_admin
+                      ? " · 슈퍼 관리자"
+                      : m.admin
+                        ? " · 관리자"
+                        : ""}
                     {m.editor ? " · 임원" : ""}
                     {m.active ? "" : " · 비활성"}
                   </small>
@@ -497,11 +520,13 @@ export function Admin() {
                       </button>
                     </>
                   )}
-                  <button className="soft" onClick={() => member(m)}>
-                    <PenLine />
-                    수정
-                  </button>
-                  {m.id !== d.me.id && (
+                  {(!m.super_admin || d.me.super_admin) && (
+                    <button className="soft" onClick={() => member(m)}>
+                      <PenLine />
+                      수정
+                    </button>
+                  )}
+                  {m.id !== d.me.id && (!m.super_admin || d.me.super_admin) && (
                     <button
                       className="soft"
                       onClick={() =>

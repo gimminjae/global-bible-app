@@ -2,6 +2,9 @@ import { CommentStatsLink } from "./comment-stats";
 import { useState } from "react";
 import {
   CalendarDays,
+  Trash2,
+  Square,
+  SquareCheck,
   CheckCircle2,
   MessageCircle,
   ChevronRight,
@@ -90,6 +93,7 @@ function PlanEditor({ date: initial, scope }: { date: string; scope: string }) {
                 type="button"
                 className="icon mt-6"
                 aria-label={"범위 " + (i + 1) + " 삭제"}
+                disabled={!!plan?.days[date] && ranges.length === 1}
                 onClick={() => update(ranges.filter((_, j) => j !== i))}
               >
                 <X size={18} />
@@ -128,15 +132,15 @@ function PlanEditor({ date: initial, scope }: { date: string; scope: string }) {
           </p>
         )}
         <small>
-          현재 {Object.keys(days).length}일 · 날짜의 모든 범위를 삭제하면 그날은
-          계획에서 빠집니다.
+          현재 {Object.keys(days).length}일 · 기존 날짜를 삭제하려면 슈퍼
+          관리자가 계획 목록에서 날짜를 선택해야 합니다.
         </small>
       </div>
     </>
   );
 }
 export function Plans() {
-  const { data: d, go, view, open, save } = useApp();
+  const { data: d, go, view, open, save, notify, busy } = useApp();
   const { year, plan, me } = d;
   const department = me.admin ? (view.department ?? null) : me.department_id;
   const dept = d.departments.find((t) => t.id === department);
@@ -158,6 +162,75 @@ export function Plans() {
   const complete = new Set(d.completed);
   const total = dates.reduce((n, date) => n + chaptersOf(days[date]).length, 0);
   const base = { department, year, version: plan?.version ?? null };
+  const removable =
+    can && me.admin && me.super_admin && !!plan && !!dates.length;
+  const [selection, setSelection] = useState<{
+    version: string;
+    dates: string[];
+  } | null>(null);
+  const selecting = removable && selection?.version === plan?.version;
+  const picked = new Set(selecting ? selection?.dates : []);
+  const all = list.length > 0 && list.every((date) => picked.has(date));
+  function toggle(items: string[], remove: boolean) {
+    if (!plan || !removable) return;
+    const next = new Set(picked);
+    for (const date of items)
+      if (remove) next.delete(date);
+      else next.add(date);
+    setSelection({ version: plan.version, dates: [...next] });
+  }
+  function confirmDeletion() {
+    if (!selecting || !picked.size || !plan) return;
+    const chosen = [...picked].sort();
+    const requestId = crypto.randomUUID();
+    open({
+      title: "선택한 날짜를 삭제할까요?",
+      danger: true,
+      label: chosen.length + "일 삭제 확정",
+      content: (
+        <>
+          <div>
+            <b>
+              {year}년 · {scope}
+            </b>
+            <small>
+              {dept
+                ? plan.department_id
+                  ? "이 부서의 일정만 변경됩니다."
+                  : "공통 계획을 복사한 뒤 이 부서에서만 선택한 날짜를 뺍니다."
+                : "공통 계획을 따르는 모든 부서에 적용됩니다."}
+            </small>
+          </div>
+          <ul className="planDeletePreview">
+            {chosen.map((date) => (
+              <li key={date}>
+                <b>{shortDate(date)}</b>
+                <span>{passageText(days[date])}</span>
+              </li>
+            ))}
+          </ul>
+          {chosen.length === dates.length && (
+            <p className="error">
+              모든 날짜를 선택했습니다. 삭제하면 이 계획의 일정이 비게 됩니다.
+            </p>
+          )}
+          <p className="muted">
+            선택한 날짜의 계획만 삭제합니다. 읽기 이력, 묵상 댓글과 포인트는
+            유지됩니다.
+          </p>
+        </>
+      ),
+      onSubmit: async () => {
+        await save(
+          { type: "deletePlanDays", ...base, dates: chosen },
+          undefined,
+          requestId,
+        );
+        setSelection(null);
+        notify("선택한 " + chosen.length + "일의 계획을 삭제했습니다.");
+      },
+    });
+  }
   const openEditor = (date: string) =>
     open({
       title: "계획 편집",
@@ -185,7 +258,7 @@ export function Plans() {
   return (
     <>
       <Title title="읽기 계획">
-        {can && (
+        {can && !selecting && (
           <button className="btn" onClick={() => openEditor(initial)}>
             <Pencil size={17} />
             계획 편집
@@ -227,7 +300,7 @@ export function Plans() {
                 ? "이 부서만 별도의 계획을 사용하고 있습니다."
                 : "편집하면 현재 일정을 복사해 이 부서에만 적용합니다."}
             </p>
-            {plan?.department_id && (
+            {plan?.department_id && me.super_admin && !selecting && (
               <button
                 className="link mt-2"
                 onClick={() =>
@@ -269,12 +342,52 @@ export function Plans() {
             ))}
           </Select>
         </div>
-        {(me.admin || me.editor) && (
-          <div className="mb-3">
-            <CommentStatsLink month={month} />
-          </div>
+        {selecting ? (
+          <>
+            <div className="deletePlanTools">
+              <button
+                className="link"
+                disabled={!list.length || busy}
+                onClick={() => toggle(list, all)}
+              >
+                {all ? <SquareCheck size={19} /> : <Square size={19} />}
+                {all ? "이달 선택 해제" : "이달 전체 선택"}
+              </button>
+              <button
+                className="soft"
+                onClick={() => setSelection(null)}
+                disabled={busy}
+              >
+                취소
+              </button>
+              <button
+                className="btn danger"
+                disabled={busy || !picked.size}
+                onClick={confirmDeletion}
+              >
+                <Trash2 size={16} />
+                {picked.size}일 삭제
+              </button>
+            </div>
+            <small className="planSelectionInfo" aria-live="polite">
+              {scope} · 총 {picked.size}일 선택
+            </small>
+            <small>월을 바꿔도 선택한 날짜가 유지됩니다.</small>
+          </>
+        ) : (
+          (me.admin || me.editor) && (
+            <div className="mb-3 flex flex-wrap gap-2 items-center justify-between">
+              <CommentStatsLink month={month} />
+              {removable && (
+                <button className="soft red" onClick={() => toggle([], false)}>
+                  <Trash2 size={16} />
+                  날짜 선택 삭제
+                </button>
+              )}
+            </div>
+          )
         )}
-        {list.length > 0 && (
+        {!selecting && list.length > 0 && (
           <small>
             {list.length}일 ·{" "}
             {list.reduce((n, date) => n + chaptersOf(days[date]).length, 0)}장
@@ -287,13 +400,21 @@ export function Plans() {
           return (
             <div className="listrow" key={date}>
               <button
-                className="planRow grow"
-                disabled={!own}
+                className={"planRow grow" + (selecting ? " planChoice" : "")}
+                disabled={selecting ? busy : !own}
+                aria-pressed={selecting ? picked.has(date) : undefined}
+                aria-label={
+                  selecting
+                    ? shortDate(date) + " 선택 · " + passageText(days[date])
+                    : undefined
+                }
                 onClick={() =>
-                  go("/mission", {
-                    day: date,
-                    month,
-                  })
+                  selecting
+                    ? toggle([date], picked.has(date))
+                    : go("/mission", {
+                        day: date,
+                        month,
+                      })
                 }
               >
                 <b className={date === now ? "dayIcon currentDay" : "dayIcon"}>
@@ -308,14 +429,22 @@ export function Plans() {
                     {tasks.length}장 · 묵상 댓글 {d.commentCounts[date] ?? 0}
                   </small>
                 </span>
-                {own &&
+                {selecting ? (
+                  picked.has(date) ? (
+                    <SquareCheck size={23} />
+                  ) : (
+                    <Square size={23} />
+                  )
+                ) : (
+                  own &&
                   (done === tasks.length ? (
                     <CheckCircle2 size={19} color="var(--green)" />
                   ) : (
                     <ChevronRight size={17} />
-                  ))}
+                  ))
+                )}
               </button>
-              {can && (
+              {can && !selecting && (
                 <button
                   className="icon"
                   aria-label={shortDate(date) + " 편집"}
@@ -327,18 +456,19 @@ export function Plans() {
             </div>
           );
         })}
-        {archived.map((day) => (
-          <button
-            className="listrow w-full text-left"
-            key={day}
-            onClick={() => go("/mission", { day, month })}
-          >
-            <MessageCircle size={16} />
-            {shortDate(day)} 묵상 댓글 {d.commentCounts[day]}
-            <ChevronRight size={16} />
-          </button>
-        ))}
-        {!list.length && !archived.length && (
+        {!selecting &&
+          archived.map((day) => (
+            <button
+              className="listrow w-full text-left"
+              key={day}
+              onClick={() => go("/mission", { day, month })}
+            >
+              <MessageCircle size={16} />
+              {shortDate(day)} 묵상 댓글 {d.commentCounts[day]}
+              <ChevronRight size={16} />
+            </button>
+          ))}
+        {!list.length && (selecting || !archived.length) && (
           <Empty>이 달에 지정한 본문이 없습니다.</Empty>
         )}
       </section>

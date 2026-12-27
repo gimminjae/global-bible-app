@@ -5,6 +5,7 @@ import {
   readingRepeats,
   missionComments,
   avatarWardrobe,
+  planSuperAdmins,
 } from "./youth-schema";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { books } from "../src/domain/common";
@@ -117,6 +118,15 @@ commit;`,
 );
 
 write(
+  "plan-super-admins.sql",
+  `-- 기존 관리자 한 명만 슈퍼 관리자로 지정합니다. 기존 계획은 유지됩니다.
+begin;
+${planSuperAdmins.trim()}
+select count(*) as super_admins from youth.super_admins;
+commit;`,
+);
+
+write(
   "new-project.sql",
   `
 -- 신규 프로젝트 전용. youth 스키마와 youth_app 역할이 없는 DB에서 한 번 실행하세요.
@@ -138,6 +148,7 @@ ${readingRanges}
 ${readingRepeats}
 ${missionComments}
 ${avatarWardrobe}
+${planSuperAdmins}
 ${youthSeed}
 
 insert into youth.bible_books (id, code, name, size) values

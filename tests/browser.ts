@@ -619,7 +619,9 @@ try {
     await fits();
     if (process.env.NEXT_PUBLIC_PREVIEW_SHOTS)
       await p.screenshot({ path: ".local/youth-plan.png" });
+    assert.equal(await button("날짜 선택 삭제").count(), 0);
     await button("1월 2일 편집").click();
+    assert.ok(await button("범위 1 삭제").isDisabled());
     await p.locator('dialog input[name="title"]').fill("동행부 함께 읽기");
     await p.getByLabel("마지막 장").fill("2");
     await fits();
@@ -628,9 +630,8 @@ try {
     await button("계획 저장").click();
     await heading("동행부 함께 읽기");
     await p.getByText("창세기 1–2장", { exact: true }).waitFor();
-    await button("공통 계획으로 돌아가기").click();
-    await button("공통 계획 적용").click();
-    await heading("2027 청년회 성경 1독");
+    assert.equal(await button("공통 계획으로 돌아가기").count(), 0);
+    assert.equal(await button("날짜 선택 삭제").count(), 0);
     await button("홈").click();
     await heading("이은혜님, 반가워요!");
     await fits();
@@ -638,10 +639,65 @@ try {
       await p.screenshot({ path: ".local/youth-home.png" });
     await button("내 정보").click();
     await button("로그아웃").click();
-    console.log(
-      "임원은 부서원 열람만 가능, 2027년 부서 계획 편집과 공통 계획 복귀 확인",
-    );
+    console.log("임원의 부서 계획 편집 허용, 날짜 삭제와 공통 복귀 차단 확인");
     await button("예시 데이터로 둘러보기").click();
+    await p.setViewportSize({ width: 320, height: 812 });
+    await button("계획").click();
+    await heading("읽기 계획");
+    const planYear = p.getByLabel("연도", { exact: true });
+    const previousYear = await planYear.inputValue();
+    await planYear.selectOption("2027");
+    await heading("2027 청년회 성경 1독");
+    await p.getByLabel("계획 관리 대상").selectOption({ label: "동행부" });
+    await heading("동행부 함께 읽기");
+    const monthPicker = p.getByLabel("계획 월");
+    await monthPicker.selectOption("1");
+    calls.length = 0;
+    await button("날짜 선택 삭제").click();
+    assert.ok(await button("0일 삭제").isDisabled());
+    await button("이달 전체 선택").click();
+    assert.equal(await p.locator(".planChoice[aria-pressed=true]").count(), 30);
+    await fits();
+    await button("이달 선택 해제").click();
+    assert.ok(await button("0일 삭제").isDisabled());
+    const jan2 = p.getByRole("button", { name: /^1월 2일 선택/ });
+    await jan2.click();
+    await button("취소").click();
+    await button("날짜 선택 삭제").click();
+    assert.equal(await jan2.getAttribute("aria-pressed"), "false");
+    await jan2.click();
+    await monthPicker.selectOption("2");
+    await p.getByRole("button", { name: /^2월 1일 선택/ }).click();
+    await button("2일 삭제").click();
+    await heading("선택한 날짜를 삭제할까요?");
+    assert.deepEqual(
+      await p.locator(".planDeletePreview b").allTextContents(),
+      ["1월 2일", "2월 1일"],
+    );
+    await fits();
+    await p.locator("dialog").getByRole("button", { name: "닫기" }).click();
+    await monthPicker.selectOption("1");
+    assert.equal(await jan2.getAttribute("aria-pressed"), "true");
+    await p.setViewportSize({ width: 390, height: 812 });
+    await button("2일 삭제").click();
+    assert.deepEqual(calls, []);
+    await button("2일 삭제 확정").click();
+    await button("날짜 선택 삭제").waitFor();
+    assert.deepEqual(calls, ["/api/change"]);
+    await monthPicker.selectOption("1");
+    assert.equal(await button("1월 2일 편집").count(), 0);
+    await monthPicker.selectOption("2");
+    assert.equal(await button("2월 1일 편집").count(), 0);
+    await button("2월 2일 편집").waitFor();
+    await button("공통 계획으로 돌아가기").click();
+    await button("공통 계획 적용").click();
+    await heading("2027 청년회 성경 1독");
+    await monthPicker.selectOption("1");
+    await button("1월 2일 편집").waitFor();
+    await planYear.selectOption(previousYear);
+    console.log(
+      "슈퍼 관리자 날짜 일괄 삭제, 월 전체 선택·월 이동·취소, 확정 요청 1회 및 공통 복귀 확인",
+    );
     await p.setViewportSize({ width: 1280, height: 800 });
     await button("관리").click();
     await heading("청년회 관리");

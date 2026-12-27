@@ -5,6 +5,7 @@ import {
   readingRepeats,
   missionComments,
   avatarWardrobe,
+  planSuperAdmins,
 } from "./youth-schema";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
@@ -80,6 +81,7 @@ export async function provision(
     )
       await db.query(missionComments);
     await db.query(avatarWardrobe);
+    await db.query(planSuperAdmins);
     await db.query(youthSeed);
     if (localPassword || runtimePassword) {
       const secret = localPassword ?? runtimePassword;
@@ -148,6 +150,11 @@ export async function provision(
             [name, await passwordHash(pw), !localPassword, i === 0, dept],
           )
         ).rows[0].id;
+        if (i === 0)
+          await db.query(
+            "insert into youth.super_admins(member_id) values($1)",
+            [id],
+          );
         if (localPassword && i >= 1 && i <= 3)
           await db.query("insert into department_editors values($1,$2,$2)", [
             dept,

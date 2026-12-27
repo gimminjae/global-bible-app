@@ -38,7 +38,11 @@ export type Person = {
   editor: boolean;
   active: boolean;
 };
-export type Member = Person & { login_name: string; must_change: boolean };
+export type Member = Person & {
+  super_admin: boolean;
+  login_name: string;
+  must_change: boolean;
+};
 export type Department = {
   id: string;
   name: string;

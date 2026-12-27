@@ -1482,3 +1482,87 @@ body:has(.selectionBar) .toast {
     font-size: 0.85rem;
   }
 }
+
+.deletePlanTools {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: white;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.deletePlanTools .link {
+  margin-right: auto;
+  min-height: 42px;
+}
+.deletePlanTools .btn,
+.deletePlanTools .soft {
+  padding: 8px 12px;
+  min-height: 41px;
+}
+.btn.danger:hover:not(:disabled) {
+  background: #a3372d;
+}
+.planSelectionInfo {
+  font-weight: 650;
+  color: var(--forest);
+  margin-top: 13px;
+}
+.planChoice {
+  padding: 9px;
+  border-radius: 12px;
+  scroll-margin-top: 92px;
+}
+.planChoice > svg {
+  color: var(--muted);
+}
+.planChoice[aria-pressed="true"] {
+  background: var(--pale);
+  box-shadow: inset 0 0 0 1px #82baa9;
+}
+.planChoice[aria-pressed="true"] > svg {
+  color: var(--green);
+}
+.planDeletePreview {
+  max-height: min(33vh, 260px);
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.planDeletePreview li {
+  display: flex;
+  gap: 10px;
+  padding: 10px 3px;
+  font-size: 0.91rem;
+}
+.planDeletePreview li + li {
+  border-top: 1px solid var(--line);
+}
+.planDeletePreview b {
+  min-width: 76px;
+  color: var(--green);
+}
+@media (max-width: 430px) {
+  .deletePlanTools {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .deletePlanTools .link,
+  .deletePlanTools .soft,
+  .deletePlanTools .btn {
+    font-size: 0.83rem;
+    gap: 4px;
+  }
+  .deletePlanTools .btn,
+  .deletePlanTools .soft {
+    padding: 8px 10px;
+  }
+}
+@media (max-width: 369px) {
+  .deletePlanTools .btn svg,
+  .deletePlanTools .link svg {
+    display: none;
+  }
+}

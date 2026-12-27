@@ -6,7 +6,10 @@ export const publicAvatar = `(select av.look from member_avatars av where av.mem
 export const personFields = `${publicAvatar},m.id,m.name,m.department_id,m.admin,m.active,
  exists(select 1 from department_editors e where e.member_id=m.id and e.department_id=m.department_id) editor,
  (select id from image_assets i where i.member_id=m.id and status='ready') photo`;
-export const memberFields = personFields + ",m.login_name,m.must_change";
+export const memberFields =
+  personFields +
+  `,m.login_name,m.must_change,
+ (m.admin and exists(select 1 from super_admins sa where sa.member_id=m.id)) super_admin`;
 export const canEdit = (me: Member, dept: string | null) =>
   me.admin || !!(dept && me.editor && me.department_id === dept);
 export function allowOwner(
