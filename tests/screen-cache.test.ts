@@ -62,3 +62,15 @@ test("내 읽기표의 첫 표와 목록을 구분하고 날짜별 댓글은 다
   cache.remember(mission, d);
   assert.equal(cache.get(mission), undefined);
 });
+
+test("댓글 집계는 부서 변경 때 재조회할 필요가 없고 화면을 다시 열 때 권한을 확인한다", () => {
+  const cache = new ScreenCache(),
+    d = example("staff");
+  const view = { path: "/comment-stats", month: 2 };
+  assert.equal(
+    screenRequest({ ...view, department: "team" }, d),
+    "comment-stats?year=2026&month=2",
+  );
+  cache.remember(view, d);
+  assert.equal(cache.get(view), undefined);
+});

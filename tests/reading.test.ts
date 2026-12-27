@@ -795,11 +795,53 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           assert.ok(!JSON.stringify(peer.comments).includes(member));
           assert.ok(!JSON.stringify(peer).includes("묵상 첫 줄"));
           assert.equal((await mission(other, "2027-01-03")).comments.length, 0);
+          const stats = (session: string, year = 2027) =>
+            execute(
+              {
+                action: "state",
+                session,
+                query: "screen=comment-stats&year=" + year,
+              },
+              null,
+            ) as Promise<typeof before>;
+          await assert.rejects(stats(plain), denies(403));
+          await assert.rejects(stats(""), denies(401));
+          assert.deepEqual(mine.commentStats, []);
+          assert.deepEqual((await get(plain)).commentStats, []);
+          const report = await stats(other);
+          assert.equal(report.commentStats.length, 16);
+          assert.ok(
+            report.commentStats.some(
+              (m) => m.total === 0 && Object.keys(m.months).length === 0,
+            ),
+          );
+          const author = report.commentStats.find((m) => m.id === member)!;
+          assert.deepEqual(author, {
+            id: member,
+            name: mine.me.name,
+            department_id: dept,
+            active: true,
+            total: 1,
+            months: { "1": 1 },
+          });
+          assert.equal(
+            report.roster.length +
+              report.members.length +
+              report.comments.length +
+              report.entries.length +
+              report.logs.length,
+            0,
+          );
+          assert.ok(!JSON.stringify(report).includes("감사합니다."));
+          assert.ok(!JSON.stringify(report).includes("묵상 첫 줄"));
           const remove = { type: "removeComment", id };
           for (const token of [editor, admin, other])
             await assert.rejects(change(token, remove), denies(403));
           await change(plain, remove);
           assert.equal((await mission(other)).comments.length, 0);
+          assert.ok(
+            (await stats(admin)).commentStats.every((m) => m.total === 0),
+          );
         },
       );
       await change(admin, {
@@ -816,6 +858,77 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
         title: shared.title,
       });
       assert.deepEqual((await get(other, "year=2027")).plan?.days, shared.days);
+    },
+  );
+  await t.test(
+    "댓글 수는 미션 월과 연도를 구별하며 전체 기간에는 모든 연도를 합산한다",
+    async () => {
+      const y = year - 3;
+      await change(admin, { type: "year", year: y, closed: false });
+      const jan = y + "-01-31",
+        feb = y + "-02-01";
+      await change(admin, {
+        type: "plan",
+        year: y,
+        department: null,
+        version: null,
+        title: "댓글 집계",
+        days: {
+          [jan]: [{ book: 1, start: 1, end: 2 }],
+          [feb]: [{ book: 1, start: 3, end: 4 }],
+        },
+      });
+      const add = async (session: string, day: string) => {
+        const { plan } = await get(session, "year=" + day.slice(0, 4));
+        const { id } = await change(session, {
+          type: "addComment",
+          version: plan!.version,
+          day,
+          body: "집계 테스트",
+        });
+        return () => change(session, { type: "removeComment", id });
+      };
+      const remove = [
+        await add(plain, jan),
+        await add(plain, jan),
+        await add(plain, feb),
+        await add(plain, "2027-01-02"),
+        await add(other, feb),
+      ];
+      const report = async (session: string, year: number) => {
+        const result = (await execute(
+          {
+            action: "state",
+            session,
+            query: "screen=comment-stats&year=" + year,
+          },
+          null,
+        )) as typeof before;
+        return result.commentStats.sort((a, b) => a.id.localeCompare(b.id));
+      };
+      const rows = await report(editor, y);
+      assert.deepEqual(await report(admin, y), rows);
+      assert.deepEqual(rows.find((m) => m.id === member)?.months, {
+        "1": 2,
+        "2": 1,
+      });
+      assert.equal(rows.find((m) => m.id === member)?.total, 4);
+      assert.equal(
+        rows.reduce((n, m) => n + m.total, 0),
+        5,
+      );
+      assert.deepEqual(
+        (await report(other, 2027)).find((m) => m.id === member)?.months,
+        { "1": 1 },
+      );
+      assert.equal(
+        rows
+          .filter((m) => m.department_id === before.me.department_id)
+          .reduce((n, m) => n + m.total, 0),
+        4,
+      );
+      for (const cleanup of remove) await cleanup();
+      assert.ok((await report(editor, y)).every((m) => !m.total));
     },
   );
   await t.test(

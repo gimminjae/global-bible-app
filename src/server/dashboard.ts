@@ -17,6 +17,7 @@ export const screens = [
   "reading",
   "plans",
   "mission",
+  "comment-stats",
   "rankings",
   "departments",
   "profile",
@@ -28,6 +29,7 @@ type Snapshot = Pick<
   Dashboard,
   | "year"
   | "years"
+  | "commentStats"
   | "comments"
   | "commentCounts"
   | "departments"
@@ -75,6 +77,9 @@ export async function dashboard(
   const reading = full || screen === "reading";
   const plans = screen === "plans";
   const mission = screen === "mission";
+  const commentStats = screen === "comment-stats";
+  if (commentStats)
+    check(me.admin || me.editor, "관리자와 임원만 댓글 집계를 볼 수 있습니다.");
   const day = mission ? z.iso.date().parse(query.get("day")) : null;
   const admin = screen === "admin";
   const planScope = plans && me.admin ? query.get("department") : null;
@@ -161,6 +166,25 @@ export async function dashboard(
       limit ${COMMENT_PAGE_SIZE} offset $18
     `,
     )} comments,
+    ${list(
+      commentStats,
+      // Count each comment once. Only the selected year's monthly breakdown
+      // is sent alongside the lifetime total. No text or reading data is needed.
+      `
+      select m.id,m.name,m.department_id,m.active,coalesce(a.total,0) as total,
+        coalesce(a.months,'{}'::json) as months
+      from members m left join (
+        select author_id,sum(n)::int as total,
+          json_object_agg(extract(month from period)::int,n)
+            filter(where extract(year from period)=c.year) as months
+        from (
+          select author_id,date_trunc('month',mission_date::timestamp) as period,count(*)::int as n
+          from mission_comments group by author_id,period
+        ) monthly group by author_id
+      ) a on a.author_id=m.id
+      where m.active or a.total>0
+    `,
+    )} "commentStats",
     ${reading || home ? "coalesce((select total from monthly_readers where member_id=c.owner_id and period=c.period),0)" : "0"} monthly,
     ${plans && me.admin ? "(select version from reading_plans where year=c.year and (department_id is null or department_id=c.my_dept) order by department_id nulls last limit 1)" : "null"} assigned_plan,
     ${
@@ -184,7 +208,7 @@ export async function dashboard(
     ${list(
       (!reading && !home) || logs,
       `
-      select ${departmentFields} from departments d where d.active or c.is_admin order by d.name
+      select ${departmentFields} from departments d where d.active or c.is_admin ${commentStats ? "or exists(select 1 from members m where m.department_id=d.id)" : ""} order by d.name
     `,
     )} departments,
     ${list(
@@ -309,6 +333,7 @@ export async function dashboard(
     rounds: 0,
   };
   return {
+    commentStats: r.commentStats,
     commentCounts: r.commentCounts,
     comments: r.comments,
     ownerStats,

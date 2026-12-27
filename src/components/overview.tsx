@@ -1,3 +1,4 @@
+import { CommentStatsLink } from "./comment-stats";
 import {
   BookOpen,
   CalendarDays,
@@ -390,6 +391,7 @@ export function Departments() {
             >
               계획 관리
             </button>
+            <CommentStatsLink department={dep.id} month={d.month} />
             {d.me.admin && (
               <button className="link" onClick={() => edit(dep)}>
                 부서 수정
@@ -441,6 +443,9 @@ export function Departments() {
           </button>
         )}
       </Title>
+      <div className="mb-5">
+        <CommentStatsLink month={d.month} />
+      </div>
       <div className="between mb-4">
         <h2>부서원 읽기표</h2>
         <MonthSelect />

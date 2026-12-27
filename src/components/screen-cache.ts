@@ -6,6 +6,7 @@ const paths: Record<string, Screen> = {
   "/": "home",
   "/plans": "plans",
   "/mission": "mission",
+  "/comment-stats": "comment-stats",
   "/reading": "reading",
   "/rankings": "rankings",
   "/departments": "departments",
@@ -25,7 +26,14 @@ export function screenRequest(
   if (year) q.set("year", String(year));
   if (
     v.month &&
-    ["home", "rankings", "departments", "reading", "plans"].includes(screen)
+    [
+      "home",
+      "rankings",
+      "departments",
+      "reading",
+      "plans",
+      "comment-stats",
+    ].includes(screen)
   )
     q.set("month", String(v.month));
   if (screen === "mission") {
@@ -68,6 +76,7 @@ export class ScreenCache {
       !this.current ||
       v.path === "/admin" ||
       v.path === "/mission" ||
+      v.path === "/comment-stats" ||
       (v.path === "/departments" && v.department) ||
       (v.member && v.member !== this.current.me.id) ||
       (v.path === "/plans" && (this.current.me.editor || this.current.me.admin))
@@ -89,6 +98,7 @@ export class ScreenCache {
     )
       this.clear();
     this.current = d;
+    if (v.path === "/comment-stats") return;
     const key = screenRequest(v, d);
     this.entries.delete(key);
     if (this.entries.size >= limit)

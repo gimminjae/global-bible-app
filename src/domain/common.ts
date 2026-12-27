@@ -97,7 +97,15 @@ export type MissionComment = {
   time: string;
 };
 export const COMMENT_PAGE_SIZE = 30;
+export type CommentStatsRow = Pick<
+  Person,
+  "id" | "name" | "department_id" | "active"
+> & {
+  total: number;
+  months: Record<string, number>;
+};
 export type Dashboard = {
+  commentStats: CommentStatsRow[];
   commentCounts: Record<string, number>;
   comments: MissionComment[];
   ownerStats: Stats;

@@ -28,6 +28,7 @@ import {
 } from "./ui";
 import { ScreenCache, screenRequest } from "./screen-cache";
 import { Home, Ranking, Departments } from "./overview";
+import { CommentStats } from "./comment-stats";
 import { Mission } from "./mission";
 import { Plans } from "./plans";
 import { Reading } from "./reading";
@@ -511,7 +512,10 @@ export default function App({
                 onClick={() => go(path)}
                 aria-current={
                   path === (pending ?? view).path ||
-                  (path === "/plans" && (pending ?? view).path === "/mission")
+                  (path === "/plans" &&
+                    (pending ?? view).path === "/mission") ||
+                  (path === "/departments" &&
+                    (pending ?? view).path === "/comment-stats")
                     ? "page"
                     : undefined
                 }
@@ -529,6 +533,7 @@ export default function App({
                 value={pending?.year ?? data.year}
                 onChange={(e) =>
                   go(view.path === "/mission" ? "/plans" : view.path, {
+                    ...(view.path === "/comment-stats" ? view : {}),
                     year: Number(e.target.value),
                   })
                 }
@@ -552,7 +557,10 @@ export default function App({
             <strong>
               {pending.path === "/mission"
                 ? "말씀 미션"
-                : (routes.find(([path]) => path === pending.path)?.[1] ?? "홈")}
+                : pending.path === "/comment-stats"
+                  ? "묵상 댓글 집계"
+                  : (routes.find(([path]) => path === pending.path)?.[1] ??
+                    "홈")}
             </strong>
             <span className="muted">불러오는 중</span>
           </div>
@@ -571,16 +579,18 @@ export default function App({
         hidden={!!pending}
         className="wrap page"
         key={
-          view.path === "/reading" || view.path === "/mission"
-            ? [view.path, data.me.id, data.owner.id, data.year].join(":")
-            : [
-                view.path,
-                view.sheet,
-                view.department,
-                view.member,
-                view.chapter,
-                data.year,
-              ].join(":")
+          view.path === "/comment-stats"
+            ? [view.path, data.me.id, view.department].join(":")
+            : view.path === "/reading" || view.path === "/mission"
+              ? [view.path, data.me.id, data.owner.id, data.year].join(":")
+              : [
+                  view.path,
+                  view.sheet,
+                  view.department,
+                  view.member,
+                  view.chapter,
+                  data.year,
+                ].join(":")
         }
       >
         {error && (
@@ -591,6 +601,8 @@ export default function App({
         )}
         {view.path === "/reading" ? (
           <Reading />
+        ) : view.path === "/comment-stats" && (me.admin || me.editor) ? (
+          <CommentStats />
         ) : view.path === "/mission" ? (
           <Mission />
         ) : view.path === "/plans" ? (

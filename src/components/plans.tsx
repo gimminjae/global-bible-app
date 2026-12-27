@@ -1,3 +1,4 @@
+import { CommentStatsLink } from "./comment-stats";
 import { useState } from "react";
 import {
   CalendarDays,
@@ -268,6 +269,11 @@ export function Plans() {
             ))}
           </Select>
         </div>
+        {(me.admin || me.editor) && (
+          <div className="mb-3">
+            <CommentStatsLink month={month} />
+          </div>
+        )}
         {list.length > 0 && (
           <small>
             {list.length}일 ·{" "}

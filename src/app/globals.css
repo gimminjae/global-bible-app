@@ -1354,3 +1354,131 @@ body:has(.selectionBar) .toast {
     gap: 9px;
   }
 }
+
+.commentSummary {
+  color: var(--forest);
+  background: linear-gradient(105deg, #e3f4ed, #f3faf6);
+  border-color: #d5eae1;
+}
+.commentSummary small {
+  color: #4f6d63;
+}
+.commentSummary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 22px;
+}
+.commentSummary dl > div + div {
+  border-left: 1px solid #cde3d8;
+  padding-left: clamp(12px, 4vw, 52px);
+}
+.commentSummary dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 550;
+  color: #41665c;
+}
+.commentSummary dt svg {
+  width: 18px;
+  height: 18px;
+}
+.commentSummary dd {
+  margin-top: 3px;
+  font-size: clamp(1.65rem, 3vw, 2.1rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.commentSummary dd span {
+  font-size: 1rem;
+  margin-left: 4px;
+  font-weight: 500;
+}
+.commentColumns {
+  display: grid;
+  grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 20px;
+  margin-top: 20px;
+}
+.commentGroups {
+  display: grid;
+  gap: 5px;
+  margin: 16px -10px -8px;
+}
+.commentGroups button,
+.commentPeople li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  padding: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.commentGroups button {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: #35564d;
+}
+.commentGroups button:hover {
+  background: var(--paper);
+}
+.commentGroups button[aria-pressed="true"] {
+  border-color: #a5d8c7;
+  background: var(--pale);
+  color: var(--green);
+}
+.groupMarker {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.commentGroups small,
+.commentPeople small {
+  font-size: 0.83rem;
+  margin: 0;
+}
+.commentGroups svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.commentPeople li {
+  padding-inline: 0;
+}
+.commentPeople li + li {
+  border-top: 1px solid var(--line);
+}
+.commentPeople strong:not(.muted) {
+  color: var(--green);
+}
+@media (max-width: 730px) {
+  .commentColumns {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 14px;
+    gap: 14px;
+  }
+  .commentSummary dl {
+    margin-top: 16px;
+  }
+  .commentSummary dt {
+    font-size: 0.84rem;
+  }
+  .commentSummary dt svg {
+    display: none;
+  }
+  .commentSummary small {
+    font-size: 0.81rem;
+  }
+  .commentGroups {
+    margin-top: 12px;
+    gap: 1px;
+  }
+  .commentGroups button {
+    padding: 8px 10px;
+    gap: 10px;
+  }
+  .commentSummary dd span {
+    font-size: 0.85rem;
+  }
+}

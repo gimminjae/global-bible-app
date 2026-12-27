@@ -443,6 +443,21 @@ try {
     await button("순위").click();
     await heading("월별 부서 순위");
     assert.equal(await button("부서").count(), 0);
+    assert.equal(
+      (await p.request.get(origin + "/api/comment-stats")).status(),
+      403,
+    );
+    assert.equal(
+      (
+        await p.request.get(origin + "/api/state?screen=comment-stats")
+      ).status(),
+      403,
+    );
+    await button("계획").click();
+    await heading("읽기 계획");
+    assert.equal(await button("묵상 댓글 집계").count(), 0);
+    await button("순위").click();
+    await heading("월별 부서 순위");
     await p.getByLabel("조회 월").selectOption("1");
     await p.getByText(/년 1월에 읽은/).waitFor();
     await fits();
@@ -475,6 +490,21 @@ try {
     await p.locator("[name=password]").fill("reading1234");
     await button("로그인").click();
     await button("부서").click();
+    await button("묵상 댓글 집계").click();
+    await heading("묵상 댓글 집계");
+    await p
+      .locator(".commentGroups button")
+      .filter({ hasText: "기쁨부" })
+      .click();
+    assert.ok((await p.locator(".commentPeople li").count()) > 0);
+    assert.equal(
+      await p
+        .locator(".commentPeople li")
+        .filter({ hasText: "동행부" })
+        .count(),
+      0,
+    );
+    await button("부서 현황").click();
     await p
       .getByRole("button", { name: /동행부/ })
       .first()
@@ -613,6 +643,13 @@ try {
         body,
       );
       assert.equal(await friend.locator(".missionComment button").count(), 0);
+      await friend.getByRole("button", { name: "다음 미션" }).click();
+      await friend.getByRole("heading", { name: "출애굽기 3–5장" }).waitFor();
+      await friend
+        .getByRole("textbox", { name: "묵상 댓글", exact: true })
+        .fill("다른 달의 묵상");
+      await friend.getByRole("button", { name: "댓글 등록" }).click();
+      await friend.locator(".missionComment p").waitFor();
     } finally {
       await peer.close();
     }
@@ -626,6 +663,83 @@ try {
       await p.screenshot({ path: ".local/mission-wide.png" });
       await p.setViewportSize({ width: 375, height: 812 });
     }
+    const report = await browser.newPage({
+      storageState: await p.context().storageState(),
+    });
+    report.setDefaultTimeout(6000);
+    try {
+      await report.goto(origin + "/plans?year=" + previous + "&month=1");
+      await report.getByRole("button", { name: "묵상 댓글 집계" }).click();
+      await report.getByRole("heading", { name: "묵상 댓글 집계" }).waitFor();
+      const scope = report.getByLabel("집계 기간");
+      const totals = () =>
+        report.locator(".commentSummary dd").allTextContents();
+      const group = (text: string) =>
+        report.locator(".commentGroups button").filter({ hasText: text });
+      const names = report.locator(".commentPeople li");
+      const size = await names.count();
+      assert.equal(size, 17);
+      assert.deepEqual(await totals(), ["1개", "1명", "16명"]);
+      assert.ok((await names.first().innerText()).includes("김민재"));
+      const changes: string[] = [];
+      report.on("request", (r) => {
+        if (r.url().includes("/api/")) changes.push(r.url());
+      });
+      await scope.selectOption("2");
+      assert.deepEqual(await totals(), ["1개", "1명", "16명"]);
+      assert.ok((await names.first().innerText()).includes("강도윤"));
+      await group("동행부").click();
+      assert.equal((await totals())[0], "1개");
+      await scope.selectOption("1");
+      assert.equal((await totals())[0], "0개");
+      await group("화평부").click();
+      assert.deepEqual(await totals(), ["0개", "0명", "0명"]);
+      await report.getByText("소속 회원이 없습니다.").waitFor();
+      await group("전체 인원").click();
+      await scope.selectOption("year");
+      assert.deepEqual(await totals(), ["2개", "2명", "15명"]);
+      await scope.selectOption("all");
+      assert.deepEqual(await totals(), ["2개", "2명", "15명"]);
+      const search = report.getByLabel("회원 이름 검색");
+      await search.fill("강도윤");
+      assert.equal(await names.count(), 1);
+      await search.fill("");
+      await search.blur();
+      assert.deepEqual(changes, []);
+      for (const width of [320, 390, 768, 1280]) {
+        await report.setViewportSize({ width, height: 1100 });
+        assert.ok(
+          await report.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        if (
+          process.env.NEXT_PUBLIC_PREVIEW_SHOTS &&
+          (width === 390 || width === 1280)
+        ) {
+          await report.evaluate(() => {
+            window.scrollTo(0, 0);
+            return document.fonts.ready;
+          });
+          await report.screenshot({
+            path: ".local/comment-stats-" + width + ".png",
+          });
+        }
+      }
+      await scope.selectOption("year");
+      await report.getByLabel("연도", { exact: true }).selectOption("2027");
+      await report
+        .getByRole("heading", { name: "전체 인원 · 2027년 전체" })
+        .waitFor();
+      assert.deepEqual(await totals(), ["0개", "0명", "17명"]);
+      await scope.selectOption("all");
+      assert.deepEqual(await totals(), ["2개", "2명", "15명"]);
+      console.log(
+        "일반 회원 집계 차단, 임원 타 부서 집계 열람, 관리자 연도·기간·부서·회원 필터와 추가 요청 0회 확인",
+      );
+    } finally {
+      await report.close();
+    }
     calls.length = 0;
     await p.locator(".missionCheck summary").click();
     await button("이날 분량 선택").click();
@@ -633,7 +747,11 @@ try {
     await button("다음 미션").click();
     await heading("출애굽기 3–5장");
     assert.equal(await comment.inputValue(), "");
-    assert.equal(await p.locator(".missionComment").count(), 0);
+    assert.equal(await p.locator(".missionComment").count(), 1);
+    assert.equal(
+      await p.locator(".missionComment p").textContent(),
+      "다른 달의 묵상",
+    );
     await button("이전 미션").click();
     await heading("창세기 49–50장, 출애굽기 1–2장");
     assert.equal(await comment.inputValue(), "작성 중인 다음 댓글");
