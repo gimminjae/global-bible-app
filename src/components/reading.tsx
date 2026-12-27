@@ -1,3 +1,4 @@
+import { balance, recoveryWarning } from "@/domain/avatar";
 import { useEffect, useRef, useState } from "react";
 import { useReadingDraft, type ReadingEditor } from "./reading-draft";
 import { Logs } from "./admin";
@@ -727,10 +728,13 @@ export function ReadingBar({ editor }: { editor: ReadingEditor }) {
               : "변경 목록";
   function submit() {
     if (disabled) return;
-    if (needReason(d))
+    const risk =
+      removed > count &&
+      (d.owner.id !== d.me.id || balance(d.wallet) + count - removed < 0);
+    if (needReason(d) || risk)
       open({
         title: "읽기표 일괄 저장",
-        reason: true,
+        reason: needReason(d),
         content: (
           <>
             <p>
@@ -739,9 +743,12 @@ export function ReadingBar({ editor }: { editor: ReadingEditor }) {
             <p className="muted">
               추가 {count}회 · 차감 {removed}회 · 설정 변경 {other}건
             </p>
-            <p className="muted">
-              이번에 저장하는 모든 변경에 같은 사유가 기록됩니다.
-            </p>
+            {risk && <p className="error">{recoveryWarning}</p>}
+            {needReason(d) && (
+              <p className="muted">
+                이번에 저장하는 모든 변경에 같은 사유가 기록됩니다.
+              </p>
+            )}
           </>
         ),
         label: "저장",

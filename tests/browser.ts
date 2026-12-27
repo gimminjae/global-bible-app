@@ -473,6 +473,19 @@ try {
     await heading("내 포인트");
     await button("확인").click();
     calls.length = 0;
+    await tile("포근한 양").click();
+    await tile("다니엘과 사자").click();
+    await button("소품").click();
+    await tile("아기 사자").click();
+    await button("배경").click();
+    await tile("별빛 베들레헴").click();
+    assert.ok(await button("35P 부족해요").isDisabled());
+    for (const width of [320, 390, 768, 920, 1280, 375]) {
+      await p.setViewportSize({ width, height: 812 });
+      await fits();
+    }
+    await button("원래대로").click();
+    await button("의상").click();
     await tile("왕비 에스더").click();
     assert.ok(await button("6P 부족해요").isDisabled());
     await tile("목동 다윗").click();
@@ -1080,6 +1093,44 @@ try {
       const current = await (
         await account.request.get(origin + "/api/state")
       ).json();
+      const viewer = await account.newPage();
+      viewer.setDefaultTimeout(7000);
+      viewer.on("pageerror", (e) => errors.push(e.message));
+      const press = (name: string) =>
+        viewer.getByRole("button", { name, exact: true }).click();
+      await viewer.goto(origin + "/reading");
+      for (let n = 1; n <= 4; n++) await press("창세기 " + n + "장 0회");
+      await press("한 번에 저장");
+      await viewer.locator(".selectionBar").waitFor({ state: "detached" });
+      await viewer.goto(origin + "/avatar");
+      await press("배경");
+      await viewer.locator(".avTile").filter({ hasText: "백합 정원" }).click();
+      await press("구매하고 저장 · 4P");
+      await press("4P 사용하고 저장");
+      await viewer.getByRole("button", { name: "포인트 내역 0P" }).waitFor();
+      const walletState = async () =>
+        (await (await account.request.get(origin + "/api/state")).json())
+          .wallet;
+      assert.equal((await walletState()).look.background, 8);
+      await press("내 읽기표");
+      await press("창세기 1장 1회 차감");
+      await press("한 번에 저장");
+      await viewer
+        .locator("dialog")
+        .getByText(/무작위로 회수/)
+        .waitFor();
+      assert.deepEqual((await walletState()).owned, ["garden"]);
+      await press("저장");
+      await viewer.getByText(/백합 정원 회수 .* 구매액 4P 복원/).waitFor();
+      const cleared = await walletState();
+      assert.deepEqual(cleared.owned, []);
+      assert.equal(cleared.spent, 0);
+      assert.equal(cleared.chapters, 3);
+      assert.equal(cleared.look.background, 0);
+      await viewer.close();
+      console.log(
+        "유료 배경 착용 → 차감 전 경고 → 회수 및 4P 복원 → 기본 배경 확인",
+      );
       const full = await post("change", {
         requestId: crypto.randomUUID(),
         command: {

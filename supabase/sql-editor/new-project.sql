@@ -598,6 +598,13 @@ grant select on youth.super_admins to youth_app;
 drop policy if exists super_admin_lookup on youth.super_admins;
 create policy super_admin_lookup on youth.super_admins for select to youth_app using (true);
 
+-- Retain prior purchases. Only active items count toward ownership and spending.
+set local lock_timeout = '6s';
+select pg_advisory_xact_lock(734210);
+alter table youth.avatar_purchases add column if not exists revoked_at timestamptz;
+-- Allow revocation and repurchase, never a change of owner or item.
+grant update (revoked_at, cost, purchased_at) on youth.avatar_purchases to youth_app;
+
 
 insert into youth.reading_years(year) values(2027) on conflict do nothing;
 insert into youth.reading_plans(year,title,days) values

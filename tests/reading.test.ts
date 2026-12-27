@@ -1362,7 +1362,14 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       const deletion = randomUUID();
       for (let i = 0; i < 2; i++)
         await change(user, { type: "removeComment", id }, undefined, deletion);
-      assert.equal(balance((await get(user)).wallet), -1);
+      const afterComment = await get(user);
+      assert.equal(balance(afterComment.wallet), 1);
+      assert.deepEqual(afterComment.wallet.owned, []);
+      assert.equal(afterComment.wallet.look?.prop, "none");
+      assert.equal(
+        afterComment.logs.filter((l) => l.action === "아바타 회수").length,
+        1,
+      );
       const deduction = randomUUID();
       for (let i = 0; i < 2; i++)
         await change(
@@ -1372,20 +1379,125 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
           deduction,
         );
       const over = (await get(user)).wallet;
-      assert.equal(balance(over), -2);
-      assert.deepEqual(over.owned, ["wheat"]);
+      assert.equal(balance(over), 0);
+      assert.deepEqual(over.owned, []);
       await assert.rejects(
         change(user, { ...buy, version: over.version }),
         denies(409),
       );
-      await change(user, {
-        ...wear,
-        version: over.version,
-        expectedCost: 0,
-        look: { ...wear.look, glasses: true },
-      });
+      await assert.rejects(
+        change(user, { ...wear, version: over.version, expectedCost: 0 }),
+        denies(409),
+      );
       await change(user, { ...read, sheet });
+      await change(user, { ...wear, version: over.version });
+      assert.deepEqual((await get(user)).wallet.owned, ["wheat"]);
       assert.equal(balance((await get(user)).wallet), 0);
+    },
+  );
+  await t.test(
+    "차감 후 잔액이 음수이면 유료 아이템만 필요한 만큼 회수하며, 재시도·대리 차감·재구매도 일관된다",
+    async () => {
+      const user = await sign("박지훈2", "changed1234");
+      const state = await get(user),
+        sheet = state.sheets[0].id,
+        member = state.me.id;
+      const add = {
+        type: "readingBatch",
+        member,
+        year,
+        sheets: [
+          {
+            id: sheet,
+            additions: [{ book: 1, chapters: { "1": 30 }, date: today() }],
+            decrements: [],
+          },
+        ],
+      };
+      const subtract = (before: number, times: number) => ({
+        ...minus(sheet, 1, 1, before, times),
+        member,
+      });
+      const outfit = {
+        ...initialLook,
+        outfit: "daniel",
+        prop: "grapes",
+        background: 11,
+        glasses: true,
+        hair: 2,
+      };
+      const avatar = { ...buy, visible: false, look: outfit, expectedCost: 26 };
+      await change(user, add);
+      await assert.rejects(
+        change(user, { ...avatar, expectedCost: 11 }),
+        denies(409),
+      );
+      await change(user, avatar);
+      const bought = (await get(user)).wallet;
+      assert.equal(balance(bought), 4);
+      assert.deepEqual(bought.owned, ["bethlehem", "daniel", "grapes"]);
+      await change(user, subtract(30, 4));
+      assert.deepEqual((await get(user)).wallet.owned, bought.owned);
+      // One net point lost, so even the least expensive purchase is sufficient.
+      const key = randomUUID(),
+        cmd = subtract(26, 1);
+      const one = await change(user, cmd, undefined, key);
+      assert.deepEqual(await change(user, cmd, undefined, key), one);
+      const partial = (await get(user)).wallet;
+      assert.equal(partial.owned.length, 2);
+      assert.equal(partial.look?.glasses, true);
+      assert.equal(partial.visible, false);
+      assert.ok(balance(partial) >= 0);
+      assert.notEqual(partial.version, bought.version);
+      await assert.rejects(
+        change(user, { ...avatar, version: bought.version, expectedCost: 0 }),
+        denies(409),
+      );
+      await change(admin, subtract(25, 25), "잘못 체크한 장 정정");
+      const end = await get(user);
+      assert.deepEqual(end.wallet.owned, []);
+      assert.equal(end.wallet.spent, 0);
+      assert.equal(balance(end.wallet), 0);
+      assert.deepEqual(end.wallet.look, {
+        ...initialLook,
+        glasses: true,
+        hair: 2,
+      });
+      assert.equal(end.me.avatar, null);
+      assert.equal(
+        end.logs.filter((l) => l.action === "아바타 회수").length,
+        2,
+      );
+      assert.deepEqual((await get(admin)).wallet.owned, []);
+      await change(user, add);
+      await change(user, { ...avatar, version: end.wallet.version });
+      const repurchased = (await get(user)).wallet;
+      assert.deepEqual(repurchased.owned, bought.owned);
+      // A mixed batch keeps its earnings. A concurrent purchase and reversal cannot leave debt.
+      const mixed = subtract(30, 10);
+      await change(user, {
+        ...mixed,
+        sheets: [
+          {
+            ...mixed.sheets[0],
+            additions: [{ book: 1, chapters: { "2": 10 }, date: today() }],
+          },
+        ],
+      });
+      assert.deepEqual((await get(user)).wallet.owned, bought.owned);
+      const concurrent = await Promise.allSettled([
+        change(user, subtract(20, 20)),
+        change(user, {
+          ...avatar,
+          version: repurchased.version,
+          expectedCost: 4,
+          look: { ...outfit, background: 8 },
+        }),
+      ]);
+      assert.equal(concurrent[0].status, "fulfilled");
+      const final = (await get(user)).wallet;
+      assert.ok(balance(final) >= 0);
+      assert.equal(purchases(final.look!, final.owned).length, 0);
     },
   );
   await t.test("모든 장을 여러 표로 나누어 기록하면 통합 1독", async () => {

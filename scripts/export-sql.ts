@@ -5,6 +5,7 @@ import {
   readingRepeats,
   missionComments,
   avatarWardrobe,
+  avatarRecovery,
   planSuperAdmins,
 } from "./youth-schema";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -127,6 +128,14 @@ commit;`,
 );
 
 write(
+  "avatar-recovery.sql",
+  `-- 기존 아바타와 구매 내역은 유지합니다. 포인트 차감에 따른 회수와 재구매를 지원합니다.
+begin;
+${avatarRecovery.trim()}
+commit;`,
+);
+
+write(
   "new-project.sql",
   `
 -- 신규 프로젝트 전용. youth 스키마와 youth_app 역할이 없는 DB에서 한 번 실행하세요.
@@ -149,6 +158,7 @@ ${readingRepeats}
 ${missionComments}
 ${avatarWardrobe}
 ${planSuperAdmins}
+${avatarRecovery}
 ${youthSeed}
 
 insert into youth.bible_books (id, code, name, size) values

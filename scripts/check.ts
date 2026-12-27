@@ -27,7 +27,7 @@ async function checkDB() {
       "select id,code,name,size from youth.bible_books order by id",
     );
     await c.query(
-      "select e.reflection,e.end_chapter,e.delta,p.version,m.total from youth.reading_events e,youth.reading_plans p,youth.monthly_readers m,youth.mission_comments mc,youth.member_avatars av,youth.avatar_purchases ap,youth.super_admins sa limit 0",
+      "select ap.revoked_at,e.reflection,e.end_chapter,e.delta,p.version,m.total from youth.reading_events e,youth.reading_plans p,youth.monthly_readers m,youth.mission_comments mc,youth.member_avatars av,youth.avatar_purchases ap,youth.super_admins sa limit 0",
     );
     if (
       rows[0].role !== "youth_app" ||

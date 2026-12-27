@@ -175,7 +175,7 @@
 }
 .avTabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 4px;
   background: #f0f5f2;
   border-radius: 15px;
@@ -183,7 +183,8 @@
 }
 .avTabs button {
   height: 43px;
-  gap: 7px;
+  white-space: nowrap;
+  gap: 5px;
   justify-content: center;
   font-weight: 600;
   color: #5e716d;
@@ -217,6 +218,11 @@
 .avTile {
   padding: 9px 3px 10px;
 }
+.avTile b,
+.avName small {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .avTile b {
   display: block;
   margin-top: 6px;
@@ -232,6 +238,9 @@
   overflow: hidden;
   background: #e7f4f2;
   color: #7ba294;
+}
+.avThumb.avScene {
+  border-radius: 18%;
 }
 .avTile:nth-child(3n + 2) .avThumb {
   background: #fff2d5;
@@ -497,9 +506,13 @@
     width: 65%;
   }
 }
-@media (max-width: 374px) {
-  .avTools svg,
+@media (max-width: 459px), (min-width: 901px) and (max-width: 1020px) {
   .avTabs svg {
+    display: none;
+  }
+}
+@media (max-width: 374px) {
+  .avTools svg {
     display: none;
   }
   .avStudio {

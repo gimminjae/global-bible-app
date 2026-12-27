@@ -5,6 +5,7 @@ import {
   Coins,
   Dices,
   Glasses,
+  Images,
   Info,
   RotateCcw,
   Shirt,
@@ -24,11 +25,15 @@ import {
   expressions,
   skinTones,
   backgrounds,
+  scenes,
+  sceneFor,
+  recoveryWarning,
   initialLook,
   type Look,
   type Outfit,
   type Prop,
 } from "@/domain/avatar";
+import { SceneArt } from "./avatar-scenes";
 import { useApp } from "./ui";
 import { AvatarArt, PropArt } from "./avatar-art";
 
@@ -37,6 +42,7 @@ const accessories = Object.keys(props) as Prop[];
 const tabs = [
   ["의상", Shirt],
   ["소품", Sparkles],
+  ["배경", Images],
   ["얼굴", Smile],
   ["내 옷장", ShoppingBag],
 ] as const;
@@ -77,7 +83,15 @@ export function WardrobeLink() {
 }
 
 type Choose = (change: Partial<Look>) => void;
-function Features({ look, choose }: { look: Look; choose: Choose }) {
+function Features({
+  look,
+  choose,
+  backgroundOnly,
+}: {
+  look: Look;
+  choose: Choose;
+  backgroundOnly?: boolean;
+}) {
   function palette(
     key: "hairColor" | "skin" | "background",
     label: string,
@@ -114,6 +128,7 @@ function Features({ look, choose }: { look: Look; choose: Choose }) {
       </div>
     );
   }
+  if (backgroundOnly) return palette("background", "배경색", backgrounds);
   function faces(key: "hair" | "expression", label: string, list: string[]) {
     return (
       <>
@@ -148,7 +163,6 @@ function Features({ look, choose }: { look: Look; choose: Choose }) {
         <i />
       </button>
       {palette("skin", "피부색", skinTones)}
-      {palette("background", "배경색", backgrounds)}
     </div>
   );
 }
@@ -193,7 +207,12 @@ export function Wardrobe() {
       skin: index(skinTones),
       glasses: Math.random() < 0.4,
       hairColor: index(hairColors),
-      background: index(backgrounds),
+      background: pick([
+        ...backgrounds.map((_, i) => i),
+        ...scenes
+          .filter(({ id, price }) => unlocked(id, price))
+          .map((scene) => scene.index),
+      ]),
       outfit: pick(costumes.filter((id) => unlocked(id, outfits[id].price))),
       prop: pick(accessories.filter((id) => unlocked(id, props[id].price))),
     });
@@ -250,9 +269,7 @@ export function Wardrobe() {
             <span>구매 후 잔액</span>
             <Credit n={available - cost} />
           </div>
-          <small>
-            한 번 구매한 아이템은 내 옷장에서 언제든 다시 착용할 수 있어요.
-          </small>
+          <small>{recoveryWarning}</small>
         </div>
       ),
     });
@@ -283,25 +300,33 @@ export function Wardrobe() {
             1장에 1P씩 쌓여요.
           </small>
           <small>
-            읽기 횟수를 줄이거나 댓글을 삭제하면 그만큼 차감돼요. 잔액이 음수가
-            되면 다음 적립분으로 채워지고, 구매한 아이템은 그대로 남아요.
+            읽기 횟수를 줄이거나 댓글을 삭제하면 그만큼 차감돼요.{" "}
+            {recoveryWarning}
+            회수된 아이템은 다시 구매할 수 있어요.
           </small>
         </div>
       ),
     });
   }
   const closet = tab === "내 옷장";
-  function grid(kind: "outfit" | "prop") {
+  const theme = sceneFor(look.background);
+  function grid(kind: "outfit" | "prop" | "background") {
     const isOutfit = kind === "outfit";
     const items = isOutfit
       ? costumes.map((id) => ({ id, ...outfits[id] }))
-      : accessories.map((id) => ({ id, ...props[id] }));
+      : kind === "prop"
+        ? accessories.map((id) => ({ id, ...props[id] }))
+        : scenes;
     return (
       <div className="avGrid">
         {items
           .filter(({ id, price }) => !closet || unlocked(id, price))
-          .map(({ id, name, price }) => {
-            const active = look[kind] === id;
+          .map((item) => {
+            const { id, name, price } = item;
+            const scene = "index" in item ? item : undefined;
+            const active = scene
+              ? look.background === scene.index
+              : look[kind] === id;
             const owned = wallet.owned.includes(id);
             const label = owned ? "보유" : !price ? "무료" : points(price);
             return (
@@ -311,12 +336,18 @@ export function Wardrobe() {
                 className="avTile"
                 onClick={() =>
                   choose(
-                    isOutfit ? { outfit: id as Outfit } : { prop: id as Prop },
+                    scene
+                      ? { background: scene.index }
+                      : isOutfit
+                        ? { outfit: id as Outfit }
+                        : { prop: id as Prop },
                   )
                 }
               >
-                <span className="avThumb">
-                  {isOutfit ? (
+                <span className={scene ? "avThumb avScene" : "avThumb"}>
+                  {scene ? (
+                    <SceneArt scene={scene} />
+                  ) : isOutfit ? (
                     <AvatarArt
                       look={{
                         ...look,
@@ -368,7 +399,14 @@ export function Wardrobe() {
           <div className="avFit">
             <div className="avName" aria-live="polite">
               <b>{outfits[look.outfit].name}</b>
-              <small>{props[look.prop].name}</small>
+              <small>
+                {[
+                  look.prop !== "none" || !theme ? props[look.prop].name : "",
+                  theme?.name,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
             </div>
             <div className="avTools">
               <button
@@ -445,6 +483,14 @@ export function Wardrobe() {
                 <>
                   {closet && <h2>소품</h2>}
                   {grid("prop")}
+                </>
+              )}
+              {(tab === "배경" || closet) && (
+                <>
+                  {closet && <h2>배경</h2>}
+                  <Features look={look} choose={choose} backgroundOnly />
+                  <h2>풍경</h2>
+                  {grid("background")}
                 </>
               )}
             </>

@@ -36,3 +36,8 @@ export const planSuperAdmins = readFileSync(
   "supabase/migrations/20261227204325_plan_super_admins.sql",
   "utf8",
 );
+
+export const avatarRecovery = readFileSync(
+  "supabase/migrations/20261227215507_avatar_recovery.sql",
+  "utf8",
+);

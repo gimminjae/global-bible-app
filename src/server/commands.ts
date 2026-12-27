@@ -1,4 +1,4 @@
-import { saveAvatar, updateAvatar } from "./avatar";
+import { saveAvatar, updateAvatar, reconcileWallet } from "./avatar";
 import { addComment, removeComment, changeComment } from "./comments";
 import { z } from "zod";
 import { Db, check, digest, normalize, passwordHash } from "./db";
@@ -183,10 +183,16 @@ async function handle(
   mid: string,
 ) {
   if (c.type === "saveAvatar") return updateAvatar(db, me.id, c);
-  if (c.type === "addComment" || c.type === "removeComment")
-    return changeComment(db, me, c);
-  if (c.type === "readingBatch")
-    return applyReadingBatch(db, me, c, mid, reason);
+  if (c.type === "addComment") return changeComment(db, me, c);
+  if (c.type === "removeComment") {
+    const result = await changeComment(db, me, c);
+    return { ...result, ...(await reconcileWallet(db, me.id, me.id, mid)) };
+  }
+  if (c.type === "readingBatch") {
+    const result = await applyReadingBatch(db, me, c, mid, reason);
+    if (result.decremented <= result.added) return result;
+    return { ...result, ...(await reconcileWallet(db, c.member, me.id, mid)) };
+  }
   const log = (
     action: string,
     detail: object,

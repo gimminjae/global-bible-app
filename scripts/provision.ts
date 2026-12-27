@@ -5,6 +5,7 @@ import {
   readingRepeats,
   missionComments,
   avatarWardrobe,
+  avatarRecovery,
   planSuperAdmins,
 } from "./youth-schema";
 import { readFileSync } from "node:fs";
@@ -81,6 +82,7 @@ export async function provision(
     )
       await db.query(missionComments);
     await db.query(avatarWardrobe);
+    await db.query(avatarRecovery);
     await db.query(planSuperAdmins);
     await db.query(youthSeed);
     if (localPassword || runtimePassword) {

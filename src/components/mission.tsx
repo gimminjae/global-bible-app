@@ -1,3 +1,4 @@
+import { balance, recoveryNotice, recoveryWarning } from "@/domain/avatar";
 import { useRef, useState, useEffect } from "react";
 import {
   BookOpen,
@@ -234,23 +235,27 @@ export function Mission() {
     top.current?.scrollIntoView({ block: "start" });
   }
   function remove(id: string) {
+    const requestId = crypto.randomUUID();
     open({
       title: "댓글 삭제",
       label: "삭제",
       danger: true,
       content: (
-        <p>내가 작성한 묵상 댓글을 삭제할까요? 적립된 1P도 차감됩니다.</p>
+        <>
+          <p>내가 작성한 묵상 댓글을 삭제할까요? 적립된 1P도 차감됩니다.</p>
+          {balance(d.wallet) < 1 && <p className="error">{recoveryWarning}</p>}
+        </>
       ),
       onSubmit: async () => {
-        await save(
+        const result = await save(
           { type: "removeComment", id },
           undefined,
-          undefined,
+          requestId,
           page > 0 && d.comments.length === 1
             ? { ...view, page: page - 1 }
             : view,
         );
-        notify("댓글을 삭제했습니다. -1P");
+        notify(recoveryNotice(result.recovered) || "댓글을 삭제했습니다. -1P");
       },
     });
   }

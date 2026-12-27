@@ -54,6 +54,9 @@ export function Logs() {
     active: "활성",
     admin: "관리자",
     editor: "임원",
+    revokedItems: "회수한 아이템",
+    restoredPoints: "복원 포인트",
+    balance: "잔액",
     deletedDates: "삭제한 날짜",
     department: "부서",
     group_id: "집계 부서",
@@ -81,8 +84,7 @@ export function Logs() {
                 : v.join(", ")
               : v && typeof v === "object"
                 ? describe(v as Audit["detail"])
-                : (d.departments.find((t) => t.id === v)?.name ??
-                  (v || "없음"));
+                : (d.departments.find((t) => t.id === v)?.name ?? v ?? "없음");
         return labels[k] + " " + desc;
       })
       .join(" · ");

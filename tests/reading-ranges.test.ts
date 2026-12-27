@@ -9,6 +9,7 @@ import EmbeddedPostgres from "embedded-postgres";
 import {
   readingRanges,
   readingRepeats,
+  avatarRecovery,
   planSuperAdmins,
 } from "../scripts/youth-schema";
 
@@ -46,6 +47,7 @@ test("기존 저장 단위와 묵상을 유지하며 연속 구간만 압축한�
   assert.ok(setup.includes(readingRanges));
   await db.query(
     setup
+      .replace(avatarRecovery, "")
       .replace(planSuperAdmins, "")
       .replace(readingRanges, "")
       .replace(readingRepeats, ""),
@@ -69,6 +71,21 @@ test("기존 저장 단위와 묵상을 유지하며 연속 구간만 압축한�
     insert into reading_events(sheet_id,year,recorded_by,book_id,chapter,read_date,reflection)
       select id,2025,member_id,1,9,'2025-01-03','묵상' from reading_sheets;
     update reading_events set voided_at=now(),voided_by=recorded_by,reflection=null where chapter=7;`);
+  await t.test(
+    "기존 구매를 유지하고 회수 SQL을 다시 실행해도 유효하다",
+    async () => {
+      await db.query(
+        "insert into avatar_purchases(member_id,item_id,cost) select id,'david',5 from members",
+      );
+      await db.query(file("avatar-recovery"));
+      await db.query(file("avatar-recovery"));
+      assert.deepEqual(
+        (await db.query("select item_id,cost,revoked_at from avatar_purchases"))
+          .rows,
+        [{ item_id: "david", cost: 5, revoked_at: null }],
+      );
+    },
+  );
   await t.test(
     "기존 단독 관리자만 최초 지정하고 앱 역할은 슈퍼 권한을 바꿀 수 없다",
     async () => {

@@ -1,6 +1,8 @@
 import { useId } from "react";
+import { SceneBackground } from "./avatar-scenes";
 import {
   backgrounds,
+  sceneFor,
   hairColors,
   outfits,
   skinTones,
@@ -214,6 +216,84 @@ function Clothes({ outfit, skin }: { outfit: Outfit; skin: string }) {
               <path stroke={color} strokeWidth="3" d="M154 175l-48 65" />
             </>
           )}
+          {(outfit === "fleece" || outfit === "daniel") && (
+            <>
+              <path
+                d="M74 183Q89 206 120 204Q151 205 166 183L164 239H76Z"
+                fill={outfit === "fleece" ? "#fffaf0" : "#ffd181"}
+              />
+              <path
+                fill={outfit === "fleece" ? "#df8177" : "#b55038"}
+                d="M118 197l-20-8q-8 7 0 21l20-7 21 7q8-15 0-21Z"
+              />
+              <circle cx="120" cy="201" r="6" fill="#ffd56f" />
+              <circle cx="120" cy="220" r="4" fill={color} />
+            </>
+          )}
+          {outfit === "lydia" && (
+            <>
+              <path
+                fill="#ce86c6"
+                d="M70 188Q85 213 137 225L143 240H96Q75 228 60 201Z"
+              />
+              <path
+                d="M69 189Q84 212 139 227M77 182q14 24 62 37"
+                stroke="#ffe5a9"
+                strokeWidth="3"
+                fill="none"
+              />
+              <Bloom x={98} y={203} s={1.4} color="#ffdf84" />
+            </>
+          )}
+          {outfit === "miriam" && (
+            <>
+              <path d="M151 174L82 240H112L165 183Z" fill="#f36d63" />
+              <path
+                d="M157 180L97 240"
+                stroke="#ffde74"
+                strokeWidth="4"
+                strokeDasharray="6 4"
+              />
+              {[85, 108, 131, 154].map((x, i) => (
+                <circle
+                  key={x}
+                  cx={x}
+                  cy={i === 0 || i === 3 ? 198 : 211}
+                  r="5"
+                  fill="#ffdb74"
+                />
+              ))}
+            </>
+          )}
+          {outfit === "solomon" && (
+            <>
+              <path
+                fill="#a32755"
+                d="M65 186l19-11 29 65H50ZM175 186l-19-11-29 65H190Z"
+              />
+              <path
+                fill="none"
+                stroke="#fff3d2"
+                strokeWidth="10"
+                d="M80 179l29 61m51-61-29 61"
+              />
+              <path fill="#ffc352" d="M120 189l15 15-15 23-15-23Z" />
+              <path fill="#19a7ad" d="M120 195l9 9-9 14-9-14Z" />
+            </>
+          )}
+          {outfit === "joshua" && (
+            <>
+              <path fill="#8bacc5" d="M74 181l46 21 46-21v59H74Z" />
+              <path
+                stroke="#50658b"
+                strokeWidth="5"
+                fill="none"
+                d="M72 199l48 16 48-16m-96 16 48 16 48-16"
+              />
+              <path fill="#e2594b" d="M65 199l26-23 35 17-18 12Z" />
+              <circle cx="94" cy="195" r="9" fill="#ffdb76" />
+            </>
+          )}
           {outfit === "sailor" && (
             <path
               fill="#d85a52"
@@ -261,6 +341,168 @@ const bangs = [
 ];
 
 function Headdress({ outfit }: { outfit: Outfit }) {
+  if (outfit === "fleece" || outfit === "daniel") {
+    const sheep = outfit === "fleece";
+    const wool = sheep ? "#fffaf0" : "#dd783c";
+    return (
+      <>
+        {[0, 1].map((i) => (
+          <g key={i} transform={i ? "translate(240) scale(-1 1)" : ""}>
+            {sheep ? (
+              <>
+                <path
+                  d="M64 50Q29 35 13 70Q45 88 64 50"
+                  fill={wool}
+                  stroke="#e6be9f"
+                  strokeWidth="3"
+                />
+                <path d="M53 54q-8 18-30 13 9-15 30-13" fill="#ffa99b" />
+              </>
+            ) : (
+              <>
+                <circle
+                  cx="56"
+                  cy="43"
+                  r="21"
+                  fill="#ffbd54"
+                  stroke="#b35432"
+                  strokeWidth="4"
+                />
+                <circle cx="56" cy="43" r="11" fill="#aa512e" />
+              </>
+            )}
+          </g>
+        ))}
+        {[
+          [45, 84],
+          [58, 62],
+          [73, 44],
+          [95, 34],
+          [120, 30],
+          [145, 34],
+          [167, 44],
+          [182, 62],
+          [195, 84],
+        ].map(([x, y], i) => (
+          <circle
+            key={x}
+            cx={x}
+            cy={y}
+            r={i === 0 || i === 8 ? 14 : 18}
+            fill={wool}
+          />
+        ))}
+        {sheep ? (
+          <>
+            <path
+              fill="none"
+              stroke="#f2d8c1"
+              strokeLinecap="round"
+              strokeWidth="3"
+              d="M95 24q-18-8-17 9t18 3M122 23q16-8 16 6t-13 2"
+            />
+            <Bloom x={174} y={56} color="#ff9788" s={1.4} />
+          </>
+        ) : (
+          <>
+            <path fill="#ffc05c" d="M68 52Q66 18 120 18T172 52Q119 68 68 52" />
+            <circle cx="98" cy="37" r="3.5" fill="#58362b" />
+            <circle cx="142" cy="37" r="3.5" fill="#58362b" />
+            <ellipse cx="120" cy="49" rx="16" ry="10" fill="#ffedb8" />
+            <path d="M113 41h14l-7 7Z" fill="#733630" />
+            <path
+              d="M111 50q5 6 9-2 4 8 9 2"
+              fill="none"
+              stroke="#733630"
+              strokeWidth="2"
+            />
+          </>
+        )}
+      </>
+    );
+  }
+  if (outfit === "joshua")
+    return (
+      <>
+        <path fill="#e75750" d="M109 44Q96-11 174 10Q146 15 140 46" />
+        <path
+          fill="#58799b"
+          stroke="#354e75"
+          strokeWidth="3"
+          d="M44 89Q48 27 116 27Q191 24 196 89L163 64L120 78L78 64Z"
+        />
+        <path
+          fill="#ffd06a"
+          d="M42 80l66-23 3-34h18l3 34 66 23-3 11-64-19-11 24-11-24-64 19Z"
+        />
+        <path fill="#df5350" d="M120 44l10 16-10 13-10-13Z" />
+      </>
+    );
+  if (outfit === "miriam")
+    return (
+      <>
+        <path fill="#31b6b3" d="M38 86Q86 33 189 58L191 79Q88 55 43 100Z" />
+        <path
+          fill="none"
+          d="M45 85Q98 48 189 69"
+          stroke="#ffe083"
+          strokeWidth="5"
+          strokeDasharray="6 6"
+        />
+        <path d="M165 60q4-49 36-38l-15 39 24 36-42-22Z" fill="#ec605d" />
+        <Bloom x={175} y={65} s={1.6} color="#fff6ba" />
+      </>
+    );
+  if (outfit === "lydia")
+    return (
+      <>
+        <path
+          d="M45 85Q55 45 118 51Q187 56 193 85L185 92Q120 35 50 95Z"
+          fill="#ca8adc"
+        />
+        <path
+          d="M169 50q0-38 32-25l-8 43-23 13-30-34q9-21 29 3"
+          fill="#a559ab"
+          stroke="#f6c9f6"
+          strokeWidth="3"
+        />
+        <Bloom x={174} y={62} s={1.6} color="#ffeaaa" />
+        <Spark x={143} y={50} s={0.7} />
+      </>
+    );
+  if (outfit === "solomon")
+    return (
+      <>
+        <path
+          d="M66 71L53 28L91 44L120 10L149 44L187 28L174 71Q120 59 66 71Z"
+          fill="#ffc34b"
+          stroke="#bc7229"
+          strokeWidth="3"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M68 61Q120 48 172 61"
+          stroke="#fff3ac"
+          strokeWidth="7"
+          fill="none"
+        />
+        {[55, 86, 120, 154, 185].map((x, i) => (
+          <circle
+            key={x}
+            cx={x}
+            cy={[28, 47, 11, 47, 28][i]}
+            r={i === 2 ? 8 : 5}
+            fill="#fff7be"
+          />
+        ))}
+        <path
+          d="M120 27l14 20-14 18-14-18Z"
+          fill="#3fb6b0"
+          stroke="#fff5cb"
+          strokeWidth="3"
+        />
+      </>
+    );
   if (outfit === "esther")
     return (
       <g strokeLinejoin="round">
@@ -517,6 +759,205 @@ function Accessory({ item }: { item: Prop }) {
           <Bloom x={1} y={-7} s={0.95} />
         </g>
       );
+    case "bible":
+      return (
+        <g transform="rotate(14)">
+          <rect width="68" height="83" x="-34" y="-53" rx="9" fill="#513740" />
+          <rect width="58" height="12" x="-27" y="14" rx="4" fill="#ffedae" />
+          <rect x="-34" y="-56" rx="6" width="67" height="74" fill="#a53e46" />
+          <path d="M-24-53v68" stroke="#ffb457" strokeWidth="3" />
+          <path
+            d="M5-42v40M-9-27h28"
+            stroke="#fff3b7"
+            strokeWidth="8"
+            strokeLinecap="round"
+          />
+          <path fill="#50b8b3" d="M12 17h12v27l-6-7-6 7Z" />
+        </g>
+      );
+    case "grapes":
+      return (
+        <g>
+          <path
+            d="M0-27Q-5-54 17-59"
+            stroke="#745131"
+            strokeWidth="6"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path
+            fill="#37966c"
+            d="M3-36Q-18-67-43-49Q-21-20 3-36Q31-28 37-49Q14-57 3-36Z"
+          />
+          {[
+            [0, -24],
+            [-22, -20],
+            [22, -20],
+            [-32, -4],
+            [33, -3],
+            [-11, -7],
+            [11, -7],
+            [-19, 8],
+            [18, 9],
+            [0, 10],
+            [-10, 22],
+            [10, 22],
+            [0, 35],
+          ].map(([x, y], i) => (
+            <g key={i}>
+              <circle
+                cx={x}
+                cy={y}
+                r="12"
+                fill={["#8257b8", "#b07cde", "#7350a7"][i % 3]}
+                stroke="#654784"
+                strokeWidth="1.5"
+              />
+              <circle cx={x - 3} cy={y - 4} r="3" fill="#e3bfef" />
+            </g>
+          ))}
+        </g>
+      );
+    case "bread":
+      return (
+        <g>
+          <path
+            d="M-37-10q0-68 74 0"
+            fill="none"
+            stroke="#a56530"
+            strokeWidth="6"
+          />
+          {[-32, -16, 0, 16, 32].map((x, i) => (
+            <g
+              key={x}
+              transform={`translate(${x},${Math.abs(x) / 3 - 23}) rotate(${(i - 2) * 15})`}
+            >
+              <ellipse
+                rx="12"
+                ry="21"
+                fill="#ffd085"
+                stroke="#b86a32"
+                strokeWidth="2"
+              />
+              <path
+                d="M-5-10h9m-10 7h10"
+                stroke="#fff3cc"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+            </g>
+          ))}
+          {[-20, 20].map((x, i) => (
+            <g key={x} transform={`translate(${x} -8) scale(${i ? 1 : -1} 1)`}>
+              <path d="M-13 0l-11-11v22Z" fill="#5096b7" />
+              <ellipse rx="17" ry="10" fill="#75cadd" />
+              <circle cx="9" cy="-2" r="2" fill="#344968" />
+            </g>
+          ))}
+          <path
+            d="M-46 0H46L34 30H-34Z"
+            fill="#d88b40"
+            stroke="#944e25"
+            strokeWidth="3"
+          />
+          <path
+            d="M-46 2h92M-36 14h72M-25 6l6 21M0 7v20M25 6l-6 21"
+            stroke="#ffd67f"
+            strokeWidth="5"
+            strokeLinecap="round"
+          />
+        </g>
+      );
+    case "star":
+      return (
+        <g transform="rotate(18)">
+          <rect x="-4" y="-10" width="8" height="56" rx="4" fill="#b06942" />
+          <path
+            d="M0-64l13 28 29 5-22 21 6 31L0 5l-26 16 6-31-22-21 29-5Z"
+            fill="#ffd04c"
+            stroke="#fff8d1"
+            strokeLinejoin="round"
+            strokeWidth="4"
+          />
+          <Spark x={-37} y={-49} s={0.66} />
+          <Spark x={40} y={-10} s={0.86} />
+          <Spark x={0} y={-22} s={1.46} />
+        </g>
+      );
+    case "trumpet":
+      return (
+        <g transform="rotate(-24)">
+          <path
+            d="M-48-9h65M-19-6q-31 30 11 30h15q28 0 11-32"
+            stroke="#a35d29"
+            strokeWidth="14"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path
+            d="M-48-9h65M-19-6q-31 30 11 30h15q28 0 11-32"
+            stroke="#ffd359"
+            strokeWidth="9"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path
+            d="M9-14q27-6 37-26v61Q36 0 9-3Z"
+            fill="#ffcd43"
+            stroke="#bb6f25"
+            strokeWidth="3"
+          />
+          <ellipse
+            cx="45"
+            cy="-9"
+            rx="9"
+            ry="30"
+            fill="#ce7125"
+            stroke="#ffdf7a"
+            strokeWidth="4"
+          />
+          <path
+            d="M-20-25v18m12-18v18M4-25v18"
+            stroke="#ffef99"
+            strokeLinecap="round"
+            strokeWidth="6"
+          />
+          <Spark x={26} y={-43} s={0.68} />
+        </g>
+      );
+    case "lion":
+      return (
+        <>
+          <ellipse cy="17" rx="28" ry="21" fill="#ffbd60" />
+          {Array.from({ length: 10 }, (_, i) => (
+            <circle
+              key={i}
+              cy="-48"
+              r="15"
+              transform={`rotate(${i * 36} 0 -16)`}
+              fill="#ce7132"
+            />
+          ))}
+          {[-1, 1].map((i) => (
+            <g key={i}>
+              <circle cx={i * 23} cy="-40" r="10" fill="#ffc573" />
+              <circle cx={i * 23} cy="-40" r="5" fill="#c16a44" />
+              <ellipse cx={i * 23} cy="24" rx="11" ry="9" fill="#ffd286" />
+            </g>
+          ))}
+          <ellipse cy="-15" rx="32" ry="28" fill="#ffd070" />
+          <circle cx="-13" cy="-18" r="4" fill="#572e2e" />
+          <circle cx="13" cy="-18" r="4" fill="#572e2e" />
+          <ellipse cy="-5" rx="14" ry="10" fill="#fff2c7" />
+          <path fill="#6d4031" d="M-6-11H6L0-4Z" />
+          <path
+            d="M-8-2q5 5 8-2 3 7 8 2"
+            stroke="#683626"
+            fill="none"
+            strokeWidth="2"
+          />
+        </>
+      );
     case "wheat":
       return (
         <g transform="rotate(20)">
@@ -675,10 +1116,14 @@ export function AvatarArt({
   compact?: boolean;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const { outfit, prop } = look;
-  const sky = look.background
-    ? backgrounds[look.background]
-    : outfits[outfit].sky;
+  const outfit = Object.hasOwn(outfits, look.outfit) ? look.outfit : "mint";
+  const prop = look.prop;
+  const scene = sceneFor(look.background);
+  const sky = scene
+    ? scene.sky
+    : look.background
+      ? backgrounds[look.background]
+      : outfits[outfit].sky;
   const skin = skinTones[look.skin],
     hair = hairColors[look.hairColor];
   return (
@@ -695,7 +1140,12 @@ export function AvatarArt({
         </linearGradient>
       </defs>
       <rect width="240" height="240" fill={`url(#${id})`} />
-      {!mini && !compact && <Landscape outfit={outfit} />}
+      {!mini &&
+        (scene ? (
+          <SceneBackground scene={scene} />
+        ) : (
+          !compact && <Landscape outfit={outfit} />
+        ))}
       {[1, 3].includes(look.hair) && (
         <rect
           x="48"

@@ -1,3 +1,4 @@
+import { recoveryNotice } from "@/domain/avatar";
 import { useEffect, useRef, useState } from "react";
 import { today, type Sheet } from "@/domain/common";
 import type { ReadingBatch } from "@/server/commands";
@@ -274,7 +275,7 @@ export function useReadingDraft(hasText = false) {
     const payload = JSON.stringify({ command, reason });
     if (retry.current?.payload !== payload)
       retry.current = { payload, id: crypto.randomUUID() };
-    await save(
+    const result = await save(
       command,
       reason,
       retry.current.id,
@@ -287,8 +288,9 @@ export function useReadingDraft(hasText = false) {
     setReview(false);
     const delta = owner.id === me.id ? count - removed : 0;
     notify(
-      "읽기표 변경 사항을 저장했습니다." +
-        (delta ? ` ${delta > 0 ? "+" : ""}${delta}P` : ""),
+      recoveryNotice(result.recovered) ||
+        "읽기표 변경 사항을 저장했습니다." +
+          (delta ? ` ${delta > 0 ? "+" : ""}${delta}P` : ""),
     );
   }
   return {

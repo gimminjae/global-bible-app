@@ -1,4 +1,4 @@
-import type { Look } from "@/domain/avatar";
+import type { Look, RecoveredItem } from "@/domain/avatar";
 import { AvatarArt } from "./avatar-art";
 import {
   type ReactNode,
@@ -65,7 +65,7 @@ export type AppContext = {
     reason?: string,
     requestId?: string,
     afterSave?: View,
-  ) => Promise<{ id?: string }>;
+  ) => Promise<{ id?: string; recovered?: RecoveredItem[] }>;
   run: (f: () => Promise<unknown>) => Promise<void>;
   logout: () => Promise<void>;
 };

@@ -298,7 +298,7 @@ export async function dashboard(
       to_char(l.created_at at time zone 'Asia/Seoul','YYYY.MM.DD HH24:MI') time
       from audit_logs l join ${profiles} on m.id=l.actor
       left join members t on t.id=l.target left join departments d on d.id=l.department_id
-      where (c.is_admin and c.all_logs) or (l.target=c.owner_id and l.action like '읽기%')
+      where (c.is_admin and c.all_logs) or (l.target=c.owner_id and (l.action like '읽기%' or l.action='아바타 회수'))
       order by l.id desc limit 100 offset $9
     `,
     )} logs

@@ -264,7 +264,10 @@ export default function App({
   }, [signedIn, refresh, canLeave]);
   useEffect(() => {
     if (!toast) return;
-    const id = setTimeout(() => notify(""), 2800);
+    const id = setTimeout(
+      () => notify(""),
+      toast.includes("회수") ? 5500 : 2800,
+    );
     return () => clearTimeout(id);
   }, [toast]);
   useEffect(() => {
@@ -308,7 +311,10 @@ export default function App({
     const endpoint = screenRequest(dest, data, true);
     const submit = () =>
       api<{
-        result?: { id?: string };
+        result?: {
+          id?: string;
+          recovered?: import("@/domain/avatar").RecoveredItem[];
+        };
         state?: Dashboard;
         home?: boolean;
         signedOut?: boolean;
