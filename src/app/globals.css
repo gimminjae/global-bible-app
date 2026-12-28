@@ -483,6 +483,16 @@ nav button[aria-current]:after {
   width: 46%;
   max-width: 495px;
 }
+.hero.progressOnly:before {
+  left: auto;
+  width: min(100%, 410px);
+  background-size: cover;
+  background-position: center 48%;
+  mask-image: linear-gradient(90deg, transparent, #000 50%);
+}
+.hero.progressOnly:after {
+  background: linear-gradient(90deg, #e4f3e9 30%, transparent 72%);
+}
 .hero h2 {
   color: #235f53;
   font-size: 1.07rem;
@@ -1124,7 +1134,7 @@ body:has(.selectionBar) .toast {
 .hero .dailyTitle ~ .progress {
   margin-top: 18px;
 }
-.hero .dailyTitle ~ .progress .baseline strong {
+.hero .progress .baseline strong {
   font-size: 1.75rem;
 }
 .rangeFields {

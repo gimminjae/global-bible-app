@@ -19,7 +19,8 @@ import {
   type Team,
   today,
 } from "@/domain/common";
-import { nearestDay, chaptersOf, shortDate, passageText } from "@/domain/plan";
+import { chaptersOf, passageText } from "@/domain/plan";
+import { useMissionDay } from "./use-mission-day";
 import { useApp, Title, Bar, Empty, Avatar, Select, Photo, Toggle } from "./ui";
 const readable = (n: number) => n.toLocaleString("ko-KR");
 export function Progress({ row }: { row?: Stats }) {
@@ -114,11 +115,10 @@ function Monthly() {
 }
 export function Home() {
   const { data: d, go } = useApp();
-  const first = d.firstSheetId,
-    now = today();
-  const days = d.plan?.days ?? {},
-    date = nearestDay(days, now),
-    readings = date ? days[date] : [];
+  const first = d.firstSheetId;
+  const now = useMissionDay(d.updated);
+  const readings = d.plan?.days[now] ?? [];
+  const hasMission = readings.length > 0;
   const chapters = chaptersOf(readings),
     complete = chapters.filter((c) => d.completed.includes(c.key)).length;
   const blocked = d.years.find((y) => y.year === d.year)?.closed && !d.me.admin;
@@ -152,28 +152,19 @@ export function Home() {
           </button>
         )}
       </div>
-      <section className="hero">
+      <section className={hasMission ? "hero" : "hero progressOnly"}>
         <div className="hero-inner">
-          {date ? (
+          {hasMission && (
             <>
               <h2>
                 <CalendarDays size={19} />
-                {date === now
-                  ? "오늘 읽을 말씀"
-                  : date > now
-                    ? shortDate(date) + " 읽기 계획"
-                    : "마지막 계획 · " + shortDate(date)}
+                오늘 읽을 말씀
               </h2>
               <strong className="dailyTitle">{passageText(readings)}</strong>
               <p className="muted">
                 {complete}장 완료 · {chapters.length - complete}장 남음
               </p>
             </>
-          ) : (
-            <h2>
-              <BookOpen size={21} />
-              {d.year}년 성경읽기
-            </h2>
           )}
           <Progress row={d.ownerStats} />
           <div className="missionActions">
@@ -196,13 +187,13 @@ export function Home() {
                     ? "읽기 기록하기"
                     : "읽기표 만들기"}
             </button>
-            {date && (
+            {hasMission && (
               <button
                 className="soft"
-                onClick={() => go("/mission", { day: date })}
+                onClick={() => go("/mission", { day: now })}
               >
                 <MessageCircle size={17} />
-                묵상 댓글 {d.commentCounts[date] ?? 0}
+                묵상 댓글 {d.commentCounts[now] ?? 0}
               </button>
             )}
           </div>

@@ -406,7 +406,26 @@ try {
     await p.locator(".selectionBar").waitFor({ state: "detached" });
     assert.deepEqual(calls, ["/api/change"]);
     await isArchived(true);
+    // Exercise the shortcut on a mission day regardless of the local seed year.
+    await p.route(
+      "**/api/home*",
+      async (route) => {
+        const response = await route.fetch();
+        const data = await response.json();
+        const day = today(new Date(data.updated));
+        data.plan = {
+          ...data.plan,
+          days: { [day]: [{ book: 1, start: 1, end: 3 }] },
+        };
+        data.commentCounts = { [day]: 8 };
+        await route.fulfill({ response, json: data });
+      },
+      { times: 1 },
+    );
     await button("홈").click();
+    await heading("오늘 읽을 말씀");
+    await button("묵상 댓글 8").waitFor();
+    await p.locator(".hero .substats").waitFor();
     await button("읽기표 만들기").click();
     await p.locator("dialog input[name=name]").fill("임시 표");
     calls.length = 0;
@@ -771,6 +790,54 @@ try {
         },
       });
     }
+    const hero = p.locator(".hero");
+    async function homeWithoutMission() {
+      const bar = hero.getByRole("progressbar");
+      await bar.waitFor();
+      assert.equal(
+        (await hero.locator(".baseline strong").textContent())?.trim(),
+        (await bar.getAttribute("aria-valuenow")) + "%",
+      );
+      assert.match(
+        await hero.locator(".baseline span").innerText(),
+        /\/ 1,189장/,
+      );
+      assert.match(
+        await hero.locator(".substats").innerText(),
+        /구약[\s\S]*929[\s\S]*신약[\s\S]*260/,
+      );
+      assert.equal(await hero.locator("h2, .dailyTitle, .muted").count(), 0);
+      assert.equal(await hero.getByRole("button").count(), 1);
+      assert.equal(
+        await hero.getByRole("button", { name: /묵상 댓글/ }).count(),
+        0,
+      );
+      await fits();
+    }
+    for (const year of [discussion, previous]) {
+      await p.goto(origin + "/?year=" + year);
+      await homeWithoutMission();
+      await button(
+        year === discussion ? "읽기표 미리보기" : "읽기 기록하기",
+      ).waitFor();
+    }
+    await p.route(
+      "**/api/home*",
+      async (route) => {
+        const response = await route.fetch();
+        const data = await response.json();
+        data.plan = null;
+        await route.fulfill({ response, json: data });
+      },
+      { times: 1 },
+    );
+    await p.goto(origin);
+    await homeWithoutMission();
+    await button("읽기 기록하기").click();
+    await heading("장별 읽기표");
+    console.log(
+      "오늘 미션이 있는 날은 본문과 댓글 유지, 없는 날은 전체·구약·신약 진도와 읽기표 바로가기 확인",
+    );
     await p.goto(origin + "/plans?year=" + discussion);
     await heading("겨울 계획");
     await p.getByLabel("계획 월").selectOption("1");
