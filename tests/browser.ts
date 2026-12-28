@@ -1222,7 +1222,6 @@ try {
         .getByText("-5P", { exact: true })
         .waitFor();
       assert.equal((await walletState()).randomSpent, 5);
-      await viewer.close();
       console.log(
         "랜덤 확인 취소 0P · 실행 5P · 원래대로와 새로고침 후에도 사용료 유지 확인",
       );
@@ -1251,6 +1250,53 @@ try {
       assert.equal(full.status(), 200);
       assert.equal((await full.json()).added, 1189);
       console.log("66권의 1,189장을 하나의 API 요청으로 저장 확인");
+      await viewer.setViewportSize({ width: 390, height: 840 });
+      await viewer.goto(origin + "/avatar");
+      const chooseNew = (name: string) =>
+        viewer
+          .locator(".avTile, .avFaces button")
+          .filter({ hasText: name })
+          .click();
+      await chooseNew("딸기 베레모");
+      await press("소품");
+      await chooseNew("들꽃 다발");
+      await press("배경");
+      await chooseNew("벚꽃길");
+      await press("얼굴");
+      await chooseNew("양쪽 올림");
+      await chooseNew("사랑");
+      await press("구매하고 저장 · 19P");
+      assert.equal((await walletState()).spent, 0);
+      await press("19P 사용하고 저장");
+      await viewer
+        .getByRole("button", { name: "포인트 내역 1,170P" })
+        .waitFor();
+      await viewer.reload();
+      await press("내 옷장");
+      for (const name of [
+        "양쪽 올림",
+        "사랑",
+        "딸기 베레모",
+        "들꽃 다발",
+        "벚꽃길",
+      ]) {
+        const choice = viewer
+          .locator(".avTile, .avFaces button")
+          .filter({ hasText: name });
+        await choice.getByText("보유").waitFor();
+        assert.equal(await choice.getAttribute("aria-pressed"), "true");
+      }
+      assert.equal(
+        await viewer
+          .locator(".avFaces button")
+          .filter({ hasText: "신남" })
+          .count(),
+        0,
+      );
+      await viewer.close();
+      console.log(
+        "신규 의상·소품·배경·머리·표정 5개 일괄 결제, 보유 목록과 재착용 확인",
+      );
     } finally {
       await account.close();
     }

@@ -32,6 +32,7 @@ import {
   sceneFor,
   recoveryWarning,
   initialLook,
+  type Feature,
   type Look,
   type Outfit,
   type Prop,
@@ -88,11 +89,16 @@ function Features({
   look,
   choose,
   backgroundOnly,
+  closet = false,
 }: {
   look: Look;
   choose: Choose;
   backgroundOnly?: boolean;
+  closet?: boolean;
 }) {
+  const {
+    data: { wallet },
+  } = useApp();
   function palette(
     key: "hairColor" | "skin" | "background",
     label: string,
@@ -130,21 +136,31 @@ function Features({
     );
   }
   if (backgroundOnly) return palette("background", "배경색", backgrounds);
-  function faces(key: "hair" | "expression", label: string, list: string[]) {
+  function faces(key: "hair" | "expression", label: string, list: Feature[]) {
     return (
       <>
         <h2>{label}</h2>
         <div className="avFaces">
-          {list.map((name, i) => (
-            <button
-              key={name}
-              onClick={() => choose({ [key]: i })}
-              aria-pressed={look[key] === i}
-            >
-              <AvatarArt mini look={{ ...look, outfit: "mint", [key]: i }} />
-              {name}
-            </button>
-          ))}
+          {list.map(({ name, price, id }, i) => {
+            const owned = wallet.owned.includes(id);
+            if (closet && price && !owned) return null;
+            return (
+              <button
+                key={id}
+                onClick={() => choose({ [key]: i })}
+                aria-pressed={look[key] === i}
+              >
+                <AvatarArt mini look={{ ...look, outfit: "mint", [key]: i }} />
+                <span>{name}</span>
+                {price > 0 && (
+                  <span className={owned ? "avFree" : "avPrice"}>
+                    {!owned && <Coins size={13} />}
+                    {owned ? "보유" : points(price)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </>
     );
@@ -533,6 +549,7 @@ export function Wardrobe() {
                   {grid("background")}
                 </>
               )}
+              {closet && <Features look={look} choose={choose} closet />}
             </>
           )}
         </section>

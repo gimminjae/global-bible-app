@@ -1,3 +1,4 @@
+import { LandscapeArt } from "./avatar-landscapes";
 import { useId } from "react";
 import type { Scene } from "@/domain/avatar";
 
@@ -277,6 +278,8 @@ function Scenery({ scene }: { scene: Scene }) {
           <path fill="#fffad2" d="M30 16q-11 32 23 27Q40 63 22 48T30 16" />
         </>
       );
+    default:
+      return <LandscapeArt scene={scene} />;
   }
 }
 

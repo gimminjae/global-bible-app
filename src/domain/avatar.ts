@@ -1,4 +1,74 @@
 export const outfits = {
+  bee: {
+    name: "꿀벌 후드",
+    price: 3,
+    color: "#ffc340",
+    accent: "#603d41",
+    sky: "#ffe88a",
+  },
+  berry: {
+    name: "딸기 베레모",
+    price: 4,
+    color: "#e74d69",
+    accent: "#ffe4dd",
+    sky: "#ffc9d1",
+  },
+  choir: {
+    name: "꼬마 성가대",
+    price: 5,
+    color: "#f8f4ec",
+    accent: "#b24055",
+    sky: "#b9edff",
+  },
+  jonah: {
+    name: "요나와 고래",
+    price: 9,
+    color: "#4f92d9",
+    accent: "#b4edff",
+    sky: "#aae4ff",
+  },
+  hannah: {
+    name: "기도하는 한나",
+    price: 12,
+    color: "#b96186",
+    accent: "#ffc0ca",
+    sky: "#f9ccdf",
+  },
+  deborah: {
+    name: "사사 드보라",
+    price: 16,
+    color: "#147e79",
+    accent: "#ffcf66",
+    sky: "#c6f5cc",
+  },
+  abraham: {
+    name: "아브라함",
+    price: 19,
+    color: "#8650b4",
+    accent: "#ffda77",
+    sky: "#beb8ff",
+  },
+  paul: {
+    name: "사도 바울",
+    price: 23,
+    color: "#bb562e",
+    accent: "#ffca80",
+    sky: "#ffcd99",
+  },
+  aaron: {
+    name: "대제사장 아론",
+    price: 32,
+    color: "#2d71b5",
+    accent: "#ffca50",
+    sky: "#b5d9ff",
+  },
+  angel: {
+    name: "빛의 천사",
+    price: 42,
+    color: "#fff9e9",
+    accent: "#e8ab37",
+    sky: "#b7edff",
+  },
   mint: {
     name: "새싹 후드",
     price: 0,
@@ -107,6 +177,16 @@ export const outfits = {
 } as const;
 export const props = {
   none: { name: "소품 없음", price: 0 },
+  envelope: { name: "사랑의 편지", price: 1 },
+  posy: { name: "들꽃 다발", price: 2 },
+  pot: { name: "새싹 화분", price: 3 },
+  jar: { name: "물항아리", price: 4 },
+  anchor: { name: "소망의 닻", price: 6 },
+  tambourine: { name: "찬양 탬버린", price: 7 },
+  crook: { name: "목자의 지팡이", price: 9 },
+  rainbow: { name: "약속의 무지개", price: 10 },
+  whale: { name: "아기 고래", price: 13 },
+  ark: { name: "작은 방주", price: 16 },
   sprig: { name: "올리브 가지", price: 0 },
   bible: { name: "작은 성경책", price: 0 },
   wheat: { name: "보리 이삭", price: 2 },
@@ -122,15 +202,33 @@ export const props = {
   harp: { name: "다윗의 수금", price: 15 },
   lion: { name: "아기 사자", price: 18 },
 } as const;
-export const hairs = [
-  "구름펌",
-  "단발",
-  "가르마",
-  "긴 머리",
-  "양갈래",
-  "올림머리",
+export type Feature = { id: string; name: string; price: number };
+// Array indices are stored on the member's profile. Append new styles only.
+export const hairs: Feature[] = [
+  { id: "hair-0", name: "구름펌", price: 0 },
+  { id: "hair-1", name: "단발", price: 0 },
+  { id: "hair-2", name: "가르마", price: 0 },
+  { id: "hair-3", name: "긴 머리", price: 0 },
+  { id: "hair-4", name: "양갈래", price: 0 },
+  { id: "hair-5", name: "올림머리", price: 0 },
+  { id: "hair-6", name: "버섯컷", price: 3 },
+  { id: "hair-7", name: "땋은 머리", price: 5 },
+  { id: "hair-8", name: "양쪽 올림", price: 7 },
+  { id: "hair-9", name: "뾰족머리", price: 8 },
+  { id: "hair-10", name: "물결펌", price: 10 },
 ];
-export const expressions = ["방긋", "활짝", "윙크", "수줍음", "반짝"];
+export const expressions: Feature[] = [
+  { id: "face-0", name: "방긋", price: 0 },
+  { id: "face-1", name: "활짝", price: 0 },
+  { id: "face-2", name: "윙크", price: 0 },
+  { id: "face-3", name: "수줍음", price: 0 },
+  { id: "face-4", name: "반짝", price: 0 },
+  { id: "face-5", name: "사랑", price: 2 },
+  { id: "face-6", name: "평온", price: 3 },
+  { id: "face-7", name: "놀람", price: 4 },
+  { id: "face-8", name: "신남", price: 5 },
+  { id: "face-9", name: "냠냠", price: 6 },
+];
 export const skinTones = [
   "#ffe3c6",
   "#ffcea5",
@@ -156,6 +254,86 @@ export const backgrounds = [
 ];
 // Background values 0–5 are the original free palette. Scene numbers are permanent.
 export const scenes = [
+  {
+    id: "pasture",
+    index: 12,
+    name: "푸른 초장",
+    price: 2,
+    sky: "#79dafe",
+    light: "#fffbd8",
+  },
+  {
+    id: "clouds",
+    index: 13,
+    name: "구름 여행",
+    price: 3,
+    sky: "#919beb",
+    light: "#ffd4dc",
+  },
+  {
+    id: "blossom",
+    index: 14,
+    name: "벚꽃길",
+    price: 4,
+    sky: "#a5cfee",
+    light: "#fff0db",
+  },
+  {
+    id: "oasis",
+    index: 15,
+    name: "광야의 샘",
+    price: 5,
+    sky: "#ff9b71",
+    light: "#ffe37a",
+  },
+  {
+    id: "harvest",
+    index: 16,
+    name: "황금 들녘",
+    price: 6,
+    sky: "#50bacc",
+    light: "#ffefb2",
+  },
+  {
+    id: "beacon",
+    index: 17,
+    name: "바닷가 등대",
+    price: 8,
+    sky: "#ff9381",
+    light: "#ffe7ae",
+  },
+  {
+    id: "coral",
+    index: 18,
+    name: "산호 바다",
+    price: 10,
+    sky: "#86f0e7",
+    light: "#268fc9",
+  },
+  {
+    id: "tent",
+    index: 19,
+    name: "별빛 장막",
+    price: 13,
+    sky: "#252359",
+    light: "#dc88a8",
+  },
+  {
+    id: "firefly",
+    index: 20,
+    name: "반딧불 숲",
+    price: 15,
+    sky: "#194177",
+    light: "#61cfb4",
+  },
+  {
+    id: "aurora",
+    index: 21,
+    name: "오로라 설원",
+    price: 20,
+    sky: "#192658",
+    light: "#639cd3",
+  },
   {
     id: "lake",
     index: 6,
@@ -241,10 +419,11 @@ export function starterLook(seed: number): Look {
   };
   return {
     ...initialLook,
-    hair: pick(hairs.length),
+    // Keep the original starter ranges stable as the wardrobe grows.
+    hair: pick(6),
     hairColor: pick(hairColors.length),
     background: 1 + pick(backgrounds.length - 1),
-    expression: pick(expressions.length),
+    expression: pick(5),
     outfit: pick(2) ? "mint" : "sailor",
     glasses: pick(4) === 0,
     prop: pick(3) === 0 ? "sprig" : "none",
@@ -270,6 +449,8 @@ export function purchases(look: Look, owned: string[]) {
   const scene = sceneFor(look.background);
   return [
     ...(scene ? [scene] : []),
+    hairs[look.hair],
+    expressions[look.expression],
     { id: look.outfit, ...outfits[look.outfit] },
     { id: look.prop, ...props[look.prop] },
   ].filter((item) => item.price && !owned.includes(item.id));

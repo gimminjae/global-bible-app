@@ -1,5 +1,10 @@
 import {
   balance,
+  outfits,
+  props,
+  scenes,
+  hairs,
+  expressions,
   initialLook,
   netPoints,
   type Look,
@@ -26,6 +31,71 @@ import { mutate, input } from "../src/server/commands";
 import { dashboard, type Screen } from "../src/server/dashboard";
 import { execute } from "../src/server/actions";
 import { books, today, currentYear } from "../src/domain/common";
+
+test("추가 의상·소품·배경·얼굴 40종은 모두 개별 가격과 고유한 구매 ID를 갖는다", () => {
+  const codes = [
+    ...Object.keys(outfits),
+    ...Object.keys(props),
+    ...[...scenes, ...hairs, ...expressions].map((i) => i.id),
+  ];
+  assert.equal(new Set(codes).size, codes.length);
+  assert.equal(new Set(scenes.map((s) => s.index)).size, scenes.length);
+  const outfitsToCheck = [
+    "bee",
+    "berry",
+    "choir",
+    "jonah",
+    "hannah",
+    "deborah",
+    "abraham",
+    "paul",
+    "aaron",
+    "angel",
+  ] as const;
+  const propsToCheck = [
+    "envelope",
+    "posy",
+    "pot",
+    "jar",
+    "anchor",
+    "tambourine",
+    "crook",
+    "rainbow",
+    "whale",
+    "ark",
+  ] as const;
+  const ids = new Set<string>();
+  for (let i = 0; i < 10; i++) {
+    const look = {
+      ...initialLook,
+      outfit: outfitsToCheck[i],
+      prop: propsToCheck[i],
+      background: 12 + i,
+      hair: 6 + (i % 5),
+      expression: 5 + (i % 5),
+    };
+    assert.ok(
+      input.safeParse({
+        requestId: randomUUID(),
+        command: {
+          type: "saveAvatar",
+          visible: true,
+          version: null,
+          expectedCost: 0,
+          look,
+        },
+      }).success,
+    );
+    const price = purchases(look, []);
+    assert.equal(price.length, 5);
+    for (const item of price) {
+      assert.ok(item.price > 0);
+      ids.add(item.id);
+    }
+    assert.deepEqual(purchases(look, [...ids]), []);
+  }
+  assert.equal(ids.size, 40);
+});
 
 test("회원별 기본 모습은 고정되고 무료 아이템만 사용한다", () => {
   const samples = [0, -1, -2147483648, 123, 8091, 2147483647];
@@ -1484,6 +1554,78 @@ test("실제 PostgreSQL에서 읽기표, 순위, 권한과 연도 마감을 검�
       );
       await earn([10, 11]);
       assert.equal(balance((await get(user)).wallet), 1);
+    },
+  );
+  await t.test(
+    "머리와 표정을 포함한 다섯 가지를 일괄 구매하고 회수한 뒤에는 재구매가 필요하다",
+    async () => {
+      const user = await sign("박지민"),
+        initial = await get(user),
+        sheet = initial.sheets[0].id;
+      const look = {
+        ...initialLook,
+        outfit: "berry",
+        prop: "posy",
+        background: 14,
+        hair: 8,
+        expression: 5,
+        glasses: true,
+      };
+      const cart = {
+        ...buy,
+        version: initial.wallet.version,
+        expectedCost: 19,
+        look,
+      };
+      await assert.rejects(change(user, cart), denies(409));
+      await change(user, {
+        type: "readingBatch",
+        member: initial.me.id,
+        year,
+        sheets: [
+          {
+            id: sheet,
+            additions: [{ book: 5, chapters: { "2": 19 }, date: today() }],
+            decrements: [],
+          },
+        ],
+      });
+      await assert.rejects(
+        change(user, { ...cart, expectedCost: 10 }),
+        denies(409),
+      );
+      await change(user, cart);
+      const paid = await get(user);
+      assert.deepEqual(paid.me.avatar, look);
+      assert.deepEqual(paid.wallet.owned, [
+        "berry",
+        "blossom",
+        "face-5",
+        "hair-8",
+        "posy",
+      ]);
+      assert.equal(paid.wallet.spent, 19);
+      await change(user, {
+        ...cart,
+        version: paid.wallet.version,
+        expectedCost: 0,
+      });
+      await change(user, {
+        ...minus(sheet, 5, 2, 19, 19),
+        member: initial.me.id,
+      });
+      const after = await get(user);
+      assert.equal(after.wallet.spent, 0);
+      assert.deepEqual(after.wallet.owned, []);
+      assert.deepEqual(after.me.avatar, { ...initialLook, glasses: true });
+      await assert.rejects(
+        change(user, {
+          ...cart,
+          expectedCost: 0,
+          version: after.wallet.version,
+        }),
+        denies(409),
+      );
     },
   );
   await t.test(

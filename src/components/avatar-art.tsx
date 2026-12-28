@@ -1,4 +1,6 @@
 import { useId } from "react";
+import { CostumeTop, CostumeBack, CostumeHat } from "./avatar-costumes";
+import { Keepsake } from "./avatar-keepsakes";
 import { SceneBackground } from "./avatar-scenes";
 import {
   backgrounds,
@@ -58,9 +60,9 @@ function Bloom({
   );
 }
 function Landscape({ outfit }: { outfit: Outfit }) {
-  const shore = outfit === "noah" || outfit === "peter";
-  const court = outfit === "esther" || outfit === "joseph";
-  const sand = outfit === "moses" || outfit === "ruth";
+  const shore = ["noah", "peter", "jonah", "paul"].includes(outfit);
+  const court = ["esther", "joseph", "aaron", "choir"].includes(outfit);
+  const sand = ["moses", "ruth", "abraham"].includes(outfit);
   return (
     <>
       {outfit === "noah" &&
@@ -338,6 +340,11 @@ const bangs = [
   "M55 130Q29 35 111 28Q187 21 189 107L179 134Q179 90 147 66Q121 93 71 92L61 140Z",
   "M53 115Q34 39 112 32Q188 21 188 112L178 120L170 87Q140 96 126 71Q108 97 72 92L60 123Z",
   "M55 112Q42 73 60 54Q91 24 129 37Q191 22 189 107L179 113L164 84Q124 101 106 70Q96 92 70 95L61 120Z",
+  "M48 122Q24 25 120 24Q211 25 192 122L177 111L167 93Q120 107 72 93L61 116Z",
+  "M49 121Q29 41 95 31Q163 12 189 73L183 128Q159 90 114 61Q102 86 67 90L59 121Z",
+  "M54 124Q31 49 93 31Q132 17 168 46Q195 68 185 118L170 88Q152 101 140 79Q113 96 101 77Q81 97 71 83Z",
+  "M54 119L35 88L48 82L35 51L58 54L62 25L85 42L106 12L124 33L153 14L159 41L187 34L180 54L204 60L189 85L184 118L167 81L150 93L129 72L104 93L92 81L70 94Z",
+  "M52 115Q26 87 47 68Q36 50 69 39Q73 15 104 27Q125 11 147 31Q188 24 183 61Q212 67 189 110L181 124Q165 111 166 86Q136 99 114 68Q109 95 73 85Q76 105 52 115Z",
 ];
 
 function Headdress({ outfit }: { outfit: Outfit }) {
@@ -609,7 +616,7 @@ function Headdress({ outfit }: { outfit: Outfit }) {
         strokeWidth="2.6"
       />
     );
-  return null;
+  return <CostumeHat outfit={outfit} />;
 }
 
 function Face({ look }: { look: Look }) {
@@ -619,6 +626,40 @@ function Face({ look }: { look: Look }) {
   const soft = look.expression === 1 || look.expression === 3;
   return (
     <>
+      {look.hair === 7 &&
+        [54, 186].map((x) => (
+          <g key={x} fill={hair}>
+            {[104, 122, 139, 155, 170, 184].map((y, i) => (
+              <ellipse
+                key={y}
+                cx={x + (i % 2 ? 4 : -4)}
+                cy={y}
+                rx={22 - i * 1.7}
+                ry={21 - i * 1.5}
+              />
+            ))}
+            <path
+              transform={`translate(${x} 195)`}
+              d="M0 0Q-20-15-16 0T0 3Q20 15 16 0T0 0"
+              fill="#ed737c"
+            />
+          </g>
+        ))}
+      {look.hair === 8 &&
+        [54, 186].map((x) => (
+          <g key={x}>
+            <circle cx={x} cy="53" r="30" fill={hair} />
+            <Bloom x={x} y={77} color="#ffe5b6" />
+          </g>
+        ))}
+      {look.hair === 10 &&
+        [49, 191].map((x) => (
+          <g key={x} fill={hair}>
+            {[84, 126, 166].map((y, i) => (
+              <circle key={y} cx={x + (i % 2 ? 5 : -2)} cy={y} r="30" />
+            ))}
+          </g>
+        ))}
       {look.hair === 4 &&
         [57, 183].map((x) => (
           <g fill={hair} key={x}>
@@ -680,7 +721,25 @@ function Face({ look }: { look: Look }) {
             strokeWidth="3.3"
             strokeLinecap="round"
           />
-          {soft || (look.expression === 2 && i === 1) ? (
+          {look.expression === 5 ? (
+            <path
+              fill="#e54769"
+              d="M92 116C78 101 68 123 92 134C116 123 106 101 92 116"
+            />
+          ) : look.expression === 6 || look.expression === 8 ? (
+            <path
+              d={
+                look.expression === 6
+                  ? "M82 120q9 10 18 0"
+                  : "M82 113l18 10-18 8"
+              }
+              stroke={eye}
+              strokeWidth="4.5"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : soft || (look.expression === 2 && i === 1) ? (
             <path
               d="M82 124q9-14 18 0"
               fill="none"
@@ -716,7 +775,20 @@ function Face({ look }: { look: Look }) {
         opacity=".48"
         d="M118 134h3"
       />
-      {look.expression === 1 || look.expression === 2 ? (
+      {look.expression === 7 ? (
+        <ellipse cx="120" cy="150" rx="6" ry="8" fill="#76373e" />
+      ) : look.expression === 9 ? (
+        <>
+          <path fill="#e97075" d="M119 147q2 18 11 10 4-2 0-14" />
+          <path
+            d="M109 144q10 8 22-2"
+            stroke={eye}
+            strokeWidth="3"
+            strokeLinecap="round"
+            fill="none"
+          />
+        </>
+      ) : [1, 2, 5, 8].includes(look.expression) ? (
         <>
           <path d="M108 143q12 3 24 0q-1 15-12 15t-12-15" fill="#692e36" />
           <ellipse cx="120" cy="154" rx="7" ry="4" fill="#fa8487" />
@@ -1103,6 +1175,8 @@ function Accessory({ item }: { item: Prop }) {
           <Spark x={-31} y={-30} s={1.25} />
         </g>
       );
+    default:
+      return <Keepsake item={item} />;
   }
 }
 
@@ -1171,7 +1245,9 @@ export function AvatarArt({
           d="M42 240V116C45 86 9 93 15 116"
         />
       )}
+      <CostumeBack outfit={outfit} />
       <Clothes outfit={outfit} skin={skin} />
+      <CostumeTop outfit={outfit} />
       <Face look={look} />
       {!mini && prop !== "none" && (
         <g transform="translate(173 203) scale(.91)">

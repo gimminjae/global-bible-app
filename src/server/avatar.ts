@@ -22,7 +22,7 @@ import {
 } from "../domain/avatar";
 import { check, type Db } from "./db";
 
-const choice = (options: string[]) =>
+const choice = (options: readonly unknown[]) =>
   z
     .int()
     .min(0)
@@ -109,8 +109,14 @@ function randomLook(owned: string[]): Look {
   const costumes = Object.keys(outfits) as Outfit[];
   const accessories = Object.keys(props) as Prop[];
   return {
-    hair: index(hairs),
-    expression: index(expressions),
+    hair: pick(
+      hairs.flatMap((item, i) => (unlocked(item.id, item.price) ? [i] : [])),
+    ),
+    expression: pick(
+      expressions.flatMap((item, i) =>
+        unlocked(item.id, item.price) ? [i] : [],
+      ),
+    ),
     skin: index(skinTones),
     glasses: Math.random() < 0.4,
     hairColor: index(hairColors),
@@ -175,7 +181,9 @@ export async function updateAvatar(
 const names = new Map<string, string>([
   ...Object.entries(outfits).map(([id, item]) => [id, item.name] as const),
   ...Object.entries(props).map(([id, item]) => [id, item.name] as const),
-  ...scenes.map((item) => [item.id, item.name] as const),
+  ...[...scenes, ...hairs, ...expressions].map(
+    (item) => [item.id, item.name] as const,
+  ),
 ]);
 
 // Called after the whole reading batch or comment deletion, inside its transaction.
@@ -212,6 +220,9 @@ export async function reconcileWallet(
   const look = { ...wallet.look };
   if (ids.includes(look.outfit)) look.outfit = initialLook.outfit;
   if (ids.includes(look.prop)) look.prop = initialLook.prop;
+  if (ids.includes(hairs[look.hair].id)) look.hair = initialLook.hair;
+  if (ids.includes(expressions[look.expression].id))
+    look.expression = initialLook.expression;
   const scene = sceneFor(look.background);
   if (scene && ids.includes(scene.id)) look.background = initialLook.background;
   const rows = await db.all(
