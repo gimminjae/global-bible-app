@@ -814,13 +814,64 @@ try {
       );
       await fits();
     }
+    // Old menu links included the previous year even without a manual choice.
+    const yearPicker = p.getByRole("combobox", { name: "연도", exact: true });
+    await p.goto(origin + "/?year=" + previous + "&month=12");
+    assert.equal(await yearPicker.inputValue(), String(current));
+    assert.equal(new URL(p.url()).search, "");
+    await yearPicker.selectOption(String(previous));
+    await p.locator("main.page:not([hidden])").waitFor();
+    await p.goBack();
+    await p.locator("main.page:not([hidden])").waitFor();
+    assert.equal(await yearPicker.inputValue(), String(current));
     for (const year of [discussion, previous]) {
-      await p.goto(origin + "/?year=" + year);
+      await yearPicker.selectOption(String(year));
+      await p.locator("main.page:not([hidden])").waitFor();
+      assert.equal(await yearPicker.inputValue(), String(year));
       await homeWithoutMission();
       await button(
         year === discussion ? "읽기표 미리보기" : "읽기 기록하기",
       ).waitFor();
     }
+    await p.reload();
+    assert.equal(await yearPicker.inputValue(), String(current));
+    console.log(
+      "예전 주소, 뒤로 가기와 새로고침은 올해로 복원, 수동 연도 선택 확인",
+    );
+
+    // Keep a signed-in tab open through midnight in Seoul.
+    const tab = await browser.newPage({
+      storageState: await p.context().storageState(),
+      timezoneId: "America/Los_Angeles",
+    });
+    tab.setDefaultTimeout(6000);
+    const midnight = Date.parse(current + "-01-01T00:00:00+09:00");
+    await tab.clock.install({ time: midnight - 60_000 });
+    await tab.route(
+      "**/api/home*",
+      async (route) => {
+        const response = await route.fetch({ url: origin + "/api/home" });
+        const data = await response.json();
+        data.updated = new Date(midnight - 60_000).toISOString();
+        data.year = current - 1;
+        data.years = [{ year: current - 1, closed: false }];
+        await route.fulfill({ response, json: data });
+      },
+      { times: 1 },
+    );
+    await tab.goto(origin + "/?year=" + (current - 1) + "&month=12");
+    const picker = tab.getByRole("combobox", { name: "연도", exact: true });
+    assert.equal(await picker.inputValue(), String(current - 1));
+    const refreshed = tab.waitForResponse("**/api/home", { timeout: 6000 });
+    await tab.clock.fastForward(61_000);
+    await refreshed;
+    await picker.locator('option[value="' + current + '"]').waitFor({
+      state: "attached",
+    });
+    assert.equal(await picker.inputValue(), String(current));
+    assert.equal(new URL(tab.url()).search, "");
+    await tab.close();
+    console.log("열어 둔 홈 화면도 한국 시간 새해 자정에 자동 전환 확인");
     await p.route(
       "**/api/home*",
       async (route) => {

@@ -12,7 +12,8 @@ import {
   CheckCircle2,
   RotateCw,
 } from "lucide-react";
-import type { Dashboard } from "@/domain/common";
+import { currentYear, today, type Dashboard } from "@/domain/common";
+import { entryView, followsCalendar } from "./reading-year";
 import {
   api,
   Brand,
@@ -68,8 +69,10 @@ function readView(): View {
 }
 function url(v: View) {
   const q = new URLSearchParams();
-  for (const [k, val] of Object.entries(v))
+  for (const [k, val] of Object.entries(v)) {
+    if (k === "year" && followsCalendar(v) && val === currentYear()) continue;
     if (k !== "path" && val) q.set(k, String(val));
+  }
   return v.path + (q.size ? "?" + q.toString() : "");
 }
 export default function App({
@@ -99,6 +102,7 @@ export default function App({
     path: string;
   } | null>(null);
   const activeUrl = useRef("");
+  const lastRollover = useRef(0);
   const canLeave = useCallback((v: View) => {
     const draft = hasDraft.current;
     if (lock.current && draft) return false;
@@ -244,6 +248,11 @@ export default function App({
   useEffect(() => {
     function pop() {
       const v = readView();
+      // Back to a yearless URL must not inherit the year of the page we left.
+      if (!v.year && cache.current && followsCalendar(v)) {
+        const year = currentYear();
+        if (cache.current.years.some((y) => y.year === year)) v.year = year;
+      }
       if (!canLeave(v)) {
         history.pushState(null, "", activeUrl.current);
         return;
@@ -255,14 +264,19 @@ export default function App({
       }
       void refresh(v);
     }
-    if (signedIn) pop();
+    if (signedIn) {
+      const restored = readView();
+      const initial = entryView(restored);
+      if (initial !== restored) history.replaceState(null, "", url(initial));
+      pop();
+    }
     window.addEventListener("popstate", pop);
     return () => {
       sequence.current++;
       controller.current?.abort();
       window.removeEventListener("popstate", pop);
     };
-  }, [signedIn, refresh, canLeave]);
+  }, [signedIn, refresh, canLeave, cache]);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(
@@ -272,20 +286,60 @@ export default function App({
     return () => clearTimeout(id);
   }, [toast]);
   useEffect(() => {
-    if (mode !== "app") return;
-    const update = () => {
+    if (mode !== "app" || !data) return;
+    const loadedYear = Number(today(new Date(data.updated)).slice(0, 4));
+    const update = (calendarOnly = false) => {
       if (
-        !document.hidden &&
-        !lock.current &&
-        !hasDraft.current &&
-        !pending &&
-        !modal
+        document.hidden ||
+        lock.current ||
+        hasDraft.current ||
+        pending ||
+        modal
       )
-        void refresh(readView(), "background");
+        return;
+      const v = readView();
+      const year = currentYear();
+      if (
+        data.year === loadedYear &&
+        loadedYear < year &&
+        lastRollover.current !== year &&
+        followsCalendar(v)
+      ) {
+        // Avoid repeated reloads if the device clock is ahead of the server.
+        lastRollover.current = year;
+        // The new year might not have been opened when this page was loaded.
+        // Re-query without a year or the previous December's month filter.
+        const next = { path: v.path };
+        history.replaceState(null, "", url(next));
+        cache.clear();
+        void refresh(next, "reload");
+      } else if (!calendarOnly) {
+        void refresh(v, "background");
+      }
     };
-    document.addEventListener("visibilitychange", update);
-    return () => document.removeEventListener("visibilitychange", update);
-  }, [mode, refresh, pending, modal]);
+    const resume = () => update();
+    const restore = (e: PageTransitionEvent) => {
+      if (e.persisted) resume();
+    };
+    // Check at the Seoul year boundary without polling the API. Schedule long
+    // waits in chunks below the browser's signed 32-bit timeout limit.
+    let timer: ReturnType<typeof setTimeout>;
+    function watchYear() {
+      const delay =
+        Date.parse(loadedYear + 1 + "-01-01T00:00:00+09:00") - Date.now();
+      if (delay > 0)
+        timer = setTimeout(watchYear, Math.min(delay, 2_000_000_000));
+      else update(true);
+    }
+    watchYear();
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [mode, data, refresh, pending, modal, cache]);
   async function run(f: () => Promise<unknown>) {
     if (lock.current) return;
     lock.current = true;
